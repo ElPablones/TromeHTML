@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SITVA 3D — Mapa Real + Alimentadores GeoJSON</title>
+  <title>SITVA 3D — Alimentadores (GitHub Pages)</title>
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <style>
@@ -24,7 +24,7 @@
     }
 
     .hud-left {
-      top: 14px; left: 14px; width: 340px;
+      top: 14px; left: 14px; width: 338px;
       max-height: calc(100vh - 84px); overflow-y: auto; padding: 14px;
     }
     .header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -42,17 +42,14 @@
     }
 
     .controls-row { display: flex; gap: 5px; flex-wrap: wrap; }
-    button, .file-label {
+    button {
       background: rgba(255, 255, 255, 0.08); color: #e6edf3;
       border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 7px;
       padding: 6px 9px; font-size: 11px; font-weight: 600; cursor: pointer;
       transition: background 0.15s, border-color 0.15s;
     }
-    button:hover, .file-label:hover { background: rgba(255, 255, 255, 0.16); }
+    button:hover { background: rgba(255, 255, 255, 0.16); }
     button.active { background: #1f6feb; border-color: #388bfd; color: #fff; }
-
-    .file-label { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; }
-    input[type="file"] { display: none; }
 
     .input, select {
       width: 100%; padding: 6px 9px; border-radius: 7px; font-size: 11.5px;
@@ -71,7 +68,7 @@
     .stats strong { color: #fff; }
 
     .route-list {
-      margin-top: 6px; max-height: 150px; overflow-y: auto;
+      margin-top: 6px; max-height: 160px; overflow-y: auto;
       display: flex; flex-direction: column; gap: 4px;
     }
     .route-item {
@@ -84,7 +81,7 @@
     .route-code { font-weight: 700; color: #79c0ff; white-space: nowrap; }
 
     .hud-right {
-      top: 14px; right: 14px; width: 290px; padding: 14px; display: none;
+      top: 14px; right: 14px; width: 295px; padding: 14px; display: none;
     }
     .hud-right.open { display: block; }
     .kv {
@@ -109,22 +106,16 @@
   <div class="panel hud-left">
     <div class="header">
       <h1>SITVA 3D · Alimentadores</h1>
-      <span id="statusPill" class="pill">Listo</span>
+      <span id="statusPill" class="pill">Cargando</span>
     </div>
     <p class="desc">
-      Mapa real con <strong>MapLibre GL</strong>. Carga automáticamente <code>./alimentadores.geojson</code> o acepta tu archivo local. Simulación esquemática (sin GPS en vivo).
+      Lee <code>./alimentadores.geojson</code> desde el repositorio. Simulación esquemática (sin GPS en vivo).
     </p>
-
-    <div class="section">Archivo oficial</div>
-    <label class="file-label">
-      <span>📂 Cargar alimentadores.geojson</span>
-      <input id="fileInput" type="file" accept=".geojson,.json" />
-    </label>
 
     <div class="section">Simulación y cámara</div>
     <div class="controls-row">
       <button id="btnPlay" class="active">⏸ Pausa</button>
-      <button id="btnSpeed">2x</button>
+      <button id="btnSpeed">1x</button>
       <button id="btnPeak" class="active">Hora Pico</button>
       <button id="btn3D" class="active">3D</button>
       <button id="btnCopy">Copiar vista</button>
@@ -142,10 +133,10 @@
     <div class="section">Filtrar alimentadores</div>
     <div class="grid-2" style="margin-bottom:6px;">
       <select id="cuencaFilter"><option value="ALL">Todas las cuencas</option></select>
-      <input id="searchInput" class="input" type="search" placeholder="Código o barrio..." />
+      <input id="searchInput" class="input" type="search" placeholder="Ruta, itinerario o código..." />
     </div>
 
-    <div id="statsBox" class="stats">Esperando datos de alimentadores…</div>
+    <div id="statsBox" class="stats">Leyendo ./alimentadores.geojson…</div>
     <div id="routeList" class="route-list"></div>
   </div>
 
@@ -178,13 +169,6 @@
       { id: 'E', name: 'Línea E (En construcción)', group: 'future', color: '#e67e22', width: 3.5, coords: [[-75.5663,6.2634],[-75.5860,6.2560],[-75.6020,6.2340],[-75.5960,6.2120],[-75.5819,6.1982]] }
     ];
 
-    const CUENCA_COLORS = {
-      '3': '#ff7b72',
-      'C3': '#ff7b72',
-      '6': '#d2a8ff',
-      'C6': '#d2a8ff'
-    };
-
     const map = new maplibregl.Map({
       container: 'map',
       style: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
@@ -198,37 +182,29 @@
 
     const state = {
       playing: true,
-      speed: 2,
+      speed: 1,
       peak: true,
       is3D: true,
-      selectedCode: null,
+      selectedKey: null,
       layers: { trunk: true, cables: true, feeders: true, buses: true, future: false }
     };
 
     let feederFeatures = [];
     let agents = [];
 
-    function detectProp(props, candidates, fallback = '') {
-      if (!props) return fallback;
-      const keys = Object.keys(props);
-      for (const c of candidates) {
-        const found = keys.find(k => k.toLowerCase().includes(c));
-        if (found && props[found] !== null && props[found] !== undefined && String(props[found]).trim() !== '') {
-          return String(props[found]).trim();
-        }
-      }
-      return fallback;
-    }
-
     function colorForCuenca(cuenca) {
-      const clean = String(cuenca).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-      if (CUENCA_COLORS[clean]) return CUENCA_COLORS[clean];
-      if (clean.includes('3')) return '#ff7b72';
-      if (clean.includes('6')) return '#d2a8ff';
+      const clean = String(cuenca ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      if (clean === '3' || clean === 'C3') return '#ff7b72';
+      if (clean === '6' || clean === 'C6') return '#d2a8ff';
       let hash = 0;
       for (let i = 0; i < clean.length; i++) hash = clean.charCodeAt(i) + ((hash << 5) - hash);
-      const hue = Math.abs(hash) % 360;
-      return `hsl(${hue}, 82%, 65%)`;
+      return `hsl(${Math.abs(hash) % 360}, 82%, 65%)`;
+    }
+
+    function sentidoLabel(val) {
+      if (val === 1 || String(val) === '1') return 'Integración (estación)';
+      if (val === 2 || String(val) === '2') return 'Cabecera (barrio)';
+      return String(val ?? 'N/D');
     }
 
     function extractLines(geometry) {
@@ -240,24 +216,38 @@
 
     function normalizeGeoJSON(raw) {
       const list = Array.isArray(raw?.features) ? raw.features : [];
-      const normalized = [];
+      const out = [];
       list.forEach((feat, idx) => {
         const lines = extractLines(feat.geometry);
         if (!lines.length) return;
-        const props = feat.properties || {};
-        const code = detectProp(props, ['codigo', 'cod', 'ruta', 'linea', 'id'], `ALT-${idx + 1}`);
-        const cuenca = detectProp(props, ['cuenca', 'zona', 'sector'], 'General');
-        const name = detectProp(props, ['nombre', 'descripcion', 'trayecto', 'destino'], code);
+        const p = feat.properties || {};
+        const codigo = p.codigo_ruta ?? idx + 1;
+        const ruta = String(p.ruta ?? codigo).trim();
+        const linea = String(p.linea ?? ruta).trim();
+        const itinerario = String(p.Itinerario ?? p.itinerario ?? '').trim();
+        const cuenca = String(p.cuenca ?? 'General').trim();
+        const sentido = p.sentido ?? '';
+        const sistema = String(p.sistema ?? 'SITVA').trim();
+        const municipio = String(p.municipio ?? '').trim();
+        const longitud = String(p.longitud_shape ?? '').trim();
         const color = colorForCuenca(cuenca);
+        const key = `${ruta}__${sentido}`;
+
         lines.forEach((coords, partIdx) => {
           if (!Array.isArray(coords) || coords.length < 2) return;
-          normalized.push({
+          out.push({
             type: 'Feature',
             properties: {
-              ...props,
-              _code: code,
-              _cuenca: cuenca,
-              _name: name,
+              codigo_ruta: codigo,
+              ruta,
+              linea,
+              Itinerario: itinerario,
+              sentido,
+              sistema,
+              cuenca,
+              municipio,
+              longitud_shape: longitud,
+              _key: key,
               _color: color,
               _part: partIdx
             },
@@ -265,40 +255,38 @@
           });
         });
       });
-      return normalized;
+      return out;
     }
 
     function rebuildAgents() {
       agents = [];
       TRUNK_FEATURES.forEach((t, idx) => {
-        const count = t.group === 'trunk' ? 4 : 2;
+        const count = t.group === 'trunk' ? 3 : 2;
         for (let i = 0; i < count; i++) {
           agents.push({
             group: t.group,
-            code: t.id,
-            name: t.name,
+            title: t.name,
             color: t.color,
             coords: t.coords,
             t: (i / count + idx * 0.17) % 1,
             dir: i % 2 === 0 ? 1 : -1,
-            speed: t.group === 'trunk' ? 0.0017 : 0.0024,
+            // Fracción de recorrido por segundo (1x = lento y legible)
+            rate: t.group === 'trunk' ? 0.018 : 0.025,
             peakOnly: i >= 2
           });
         }
       });
 
-      const sampled = feederFeatures.slice(0, 120);
-      sampled.forEach((f, idx) => {
-        const coords = f.geometry.coordinates;
+      feederFeatures.slice(0, 120).forEach((f, idx) => {
+        const p = f.properties;
         agents.push({
           group: 'feeders',
-          code: f.properties._code,
-          name: f.properties._name,
-          color: f.properties._color,
-          coords,
+          title: `${p.ruta} · ${p.linea}`,
+          color: p._color,
+          coords: f.geometry.coordinates,
           t: (idx * 0.19) % 1,
           dir: idx % 2 === 0 ? 1 : -1,
-          speed: 0.0011,
+          rate: 0.012,
           peakOnly: idx % 3 === 0
         });
       });
@@ -314,7 +302,7 @@
     }
 
     function renderFilterUI() {
-      const cuencas = [...new Set(feederFeatures.map(f => f.properties._cuenca))].sort();
+      const cuencas = [...new Set(feederFeatures.map(f => f.properties.cuenca))].sort();
       const sel = document.getElementById('cuencaFilter');
       const prev = sel.value;
       sel.innerHTML = '<option value="ALL">Todas las cuencas</option>' + cuencas.map(c => `<option value="${c}">${c}</option>`).join('');
@@ -324,45 +312,33 @@
       const cFilter = sel.value;
       const filtered = feederFeatures.filter(f => {
         const p = f.properties;
-        const okCuenca = cFilter === 'ALL' || p._cuenca === cFilter;
-        const okQuery = !q || `${p._code} ${p._name} ${p._cuenca}`.toLowerCase().includes(q);
-        return okCuenca && okQuery;
+        const okC = cFilter === 'ALL' || p.cuenca === cFilter;
+        const okQ = !q || `${p.codigo_ruta} ${p.ruta} ${p.linea} ${p.Itinerario} ${p.municipio}`.toLowerCase().includes(q);
+        return okC && okQ;
       });
 
       document.getElementById('statsBox').innerHTML =
-        `<strong>${feederFeatures.length}</strong> tramos cargados · <strong>${cuencas.length}</strong> cuencas · <strong>${filtered.length}</strong> visibles`;
+        `<strong>${feederFeatures.length}</strong> tramos · <strong>${cuencas.length}</strong> cuencas · <strong>${filtered.length}</strong> visibles`;
 
-      const uniqueByCode = new Map();
-      filtered.forEach(f => {
-        if (!uniqueByCode.has(f.properties._code)) uniqueByCode.set(f.properties._code, f);
-      });
+      const unique = new Map();
+      filtered.forEach(f => { if (!unique.has(f.properties._key)) unique.set(f.properties._key, f); });
 
       const listEl = document.getElementById('routeList');
-      listEl.innerHTML = [...uniqueByCode.values()].slice(0, 80).map(f => {
+      listEl.innerHTML = [...unique.values()].slice(0, 80).map(f => {
         const p = f.properties;
-        const active = state.selectedCode === p._code ? 'selected' : '';
-        return `<button class="route-item ${active}" data-code="${p._code}">
-          <span><span class="route-code">${p._code}</span> · ${p._name}</span>
-          <span style="color:#9ba3b0">${p._cuenca}</span>
+        const active = state.selectedKey === p._key ? 'selected' : '';
+        return `<button class="route-item ${active}" data-key="${p._key}">
+          <span><span class="route-code">${p.ruta}</span> · ${p.Itinerario || p.linea}</span>
+          <span style="color:#9ba3b0">C${p.cuenca}</span>
         </button>`;
       }).join('');
 
       if (map.getLayer('layer-feeders')) {
         const filters = ['all'];
-        if (cFilter !== 'ALL') filters.push(['==', ['get', '_cuenca'], cFilter]);
-        if (state.selectedCode) filters.push(['==', ['get', '_code'], state.selectedCode]);
+        if (cFilter !== 'ALL') filters.push(['==', ['get', 'cuenca'], cFilter]);
+        if (state.selectedKey) filters.push(['==', ['get', '_key'], state.selectedKey]);
         map.setFilter('layer-feeders', filters.length > 1 ? filters : null);
       }
-    }
-
-    function applyGeoJSON(raw, sourceLabel) {
-      feederFeatures = normalizeGeoJSON(raw);
-      if (map.getSource('feeders')) {
-        map.getSource('feeders').setData({ type: 'FeatureCollection', features: feederFeatures });
-      }
-      document.getElementById('statusPill').textContent = sourceLabel;
-      rebuildAgents();
-      renderFilterUI();
     }
 
     function openInspector(title, rows) {
@@ -374,68 +350,43 @@
     }
 
     map.on('load', async () => {
-      const trunkGeo = {
-        type: 'FeatureCollection',
-        features: TRUNK_FEATURES.map(t => ({
-          type: 'Feature',
-          properties: { id: t.id, name: t.name, group: t.group, color: t.color, width: t.width },
-          geometry: { type: 'LineString', coordinates: t.coords }
-        }))
-      };
+      map.addSource('trunk', {
+        type: 'geojson',
+        data: {
+          type: 'FeatureCollection',
+          features: TRUNK_FEATURES.map(t => ({
+            type: 'Feature',
+            properties: { id: t.id, name: t.name, group: t.group, color: t.color, width: t.width },
+            geometry: { type: 'LineString', coordinates: t.coords }
+          }))
+        }
+      });
 
-      map.addSource('trunk', { type: 'geojson', data: trunkGeo });
-      map.addLayer({
-        id: 'layer-trunk',
-        type: 'line',
-        source: 'trunk',
-        filter: ['==', ['get', 'group'], 'trunk'],
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'width'], 'line-opacity': 0.95 }
-      });
-      map.addLayer({
-        id: 'layer-cables',
-        type: 'line',
-        source: 'trunk',
-        filter: ['==', ['get', 'group'], 'cables'],
-        paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [2, 1.5] }
-      });
-      map.addLayer({
-        id: 'layer-future',
-        type: 'line',
-        source: 'trunk',
-        filter: ['==', ['get', 'group'], 'future'],
-        layout: { visibility: 'none' },
-        paint: { 'line-color': ['get', 'color'], 'line-width': 3.5, 'line-dasharray': [4, 2], 'line-opacity': 0.75 }
-      });
+      map.addLayer({ id: 'layer-trunk', type: 'line', source: 'trunk', filter: ['==', ['get', 'group'], 'trunk'], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'width'], 'line-opacity': 0.95 } });
+      map.addLayer({ id: 'layer-cables', type: 'line', source: 'trunk', filter: ['==', ['get', 'group'], 'cables'], paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [2, 1.5] } });
+      map.addLayer({ id: 'layer-future', type: 'line', source: 'trunk', filter: ['==', ['get', 'group'], 'future'], layout: { visibility: 'none' }, paint: { 'line-color': ['get', 'color'], 'line-width': 3.5, 'line-dasharray': [4, 2], 'line-opacity': 0.75 } });
 
       map.addSource('feeders', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      map.addLayer({
-        id: 'layer-feeders',
-        type: 'line',
-        source: 'feeders',
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': ['get', '_color'], 'line-width': 2.2, 'line-opacity': 0.82 }
-      });
+      map.addLayer({ id: 'layer-feeders', type: 'line', source: 'feeders', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', '_color'], 'line-width': 2.2, 'line-opacity': 0.84 } });
 
       map.addSource('buses', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       map.addLayer({
         id: 'layer-buses',
         type: 'circle',
         source: 'buses',
-        paint: {
-          'circle-radius': 5.2,
-          'circle-color': ['get', 'color'],
-          'circle-stroke-width': 1.5,
-          'circle-stroke-color': '#ffffff'
-        }
+        paint: { 'circle-radius': 5, 'circle-color': ['get', 'color'], 'circle-stroke-width': 1.5, 'circle-stroke-color': '#ffffff' }
       });
 
       map.on('click', 'layer-feeders', e => {
         const p = e.features[0].properties;
-        const entries = Object.entries(p).filter(([k]) => !k.startsWith('_')).slice(0, 8);
-        openInspector(`${p._code} · ${p._name}`, [
-          ['Cuenca', p._cuenca],
-          ...entries
+        openInspector(`${p.ruta} · ${p.linea}`, [
+          ['Código', p.codigo_ruta],
+          ['Itinerario', p.Itinerario || '—'],
+          ['Sentido', sentidoLabel(p.sentido)],
+          ['Cuenca', p.cuenca],
+          ['Sistema', p.sistema],
+          ['Municipio', p.municipio || '—'],
+          ['Longitud', p.longitud_shape || '—']
         ]);
       });
 
@@ -444,72 +395,62 @@
         openInspector(p.name, [['Código', p.id], ['Modo', 'Troncal / Tranvía']]);
       });
 
-      // Carga automática de ./alimentadores.geojson
       try {
         const res = await fetch('./alimentadores.geojson', { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const json = await res.json();
-        applyGeoJSON(json, 'GeoJSON repo');
+        feederFeatures = normalizeGeoJSON(json);
+        map.getSource('feeders').setData({ type: 'FeatureCollection', features: feederFeatures });
+        document.getElementById('statusPill').textContent = 'Repo OK';
       } catch {
-        document.getElementById('statusPill').textContent = 'Sin archivo auto';
-        document.getElementById('statsBox').textContent = 'No se encontró ./alimentadores.geojson. Usa el botón de carga manual.';
-        rebuildAgents();
+        document.getElementById('statusPill').textContent = 'Sin GeoJSON';
+        document.getElementById('statsBox').textContent = 'No se pudo leer ./alimentadores.geojson en el repositorio.';
       }
 
-      function frame() {
+      rebuildAgents();
+      renderFilterUI();
+
+      let lastTime = performance.now();
+      function frame(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.1);
+        lastTime = now;
+
         if (state.playing) {
           agents.forEach(a => {
-            a.t += a.dir * a.speed * state.speed;
+            a.t += a.dir * a.rate * state.speed * dt;
             if (a.t >= 1) { a.t = 1; a.dir = -1; }
             if (a.t <= 0) { a.t = 0; a.dir = 1; }
           });
         }
-        const feats = [];
+
+        const features = [];
         if (state.layers.buses) {
           agents.forEach(a => {
             if (!state.layers[a.group]) return;
             if (!state.peak && a.peakOnly) return;
-            feats.push({
+            features.push({
               type: 'Feature',
-              properties: { color: a.color, code: a.code },
+              properties: { color: a.color },
               geometry: { type: 'Point', coordinates: lerpLine(a.coords, a.t) }
             });
           });
         }
-        map.getSource('buses').setData({ type: 'FeatureCollection', features: feats });
+        map.getSource('buses').setData({ type: 'FeatureCollection', features });
         requestAnimationFrame(frame);
       }
-      frame();
+      requestAnimationFrame(frame);
     });
 
-    // Eventos UI
-    document.getElementById('fileInput').addEventListener('change', e => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          applyGeoJSON(JSON.parse(reader.result), file.name);
-        } catch {
-          document.getElementById('statusPill').textContent = 'Error JSON';
-        }
-      };
-      reader.readAsText(file);
-    });
-
-    document.getElementById('cuencaFilter').addEventListener('change', () => { state.selectedCode = null; renderFilterUI(); });
+    document.getElementById('cuencaFilter').addEventListener('change', () => { state.selectedKey = null; renderFilterUI(); });
     document.getElementById('searchInput').addEventListener('input', renderFilterUI);
     document.getElementById('routeList').addEventListener('click', e => {
-      const btn = e.target.closest('[data-code]');
+      const btn = e.target.closest('[data-key]');
       if (!btn) return;
-      const code = btn.dataset.code;
-      state.selectedCode = state.selectedCode === code ? null : code;
+      const key = btn.dataset.key;
+      state.selectedKey = state.selectedKey === key ? null : key;
       renderFilterUI();
-      const match = feederFeatures.find(f => f.properties._code === state.selectedCode);
-      if (match) {
-        const c = match.geometry.coordinates[0];
-        map.flyTo({ center: c, zoom: 13.8, duration: 700 });
-      }
+      const match = feederFeatures.find(f => f.properties._key === state.selectedKey);
+      if (match) map.flyTo({ center: match.geometry.coordinates[0], zoom: 13.8, duration: 700 });
     });
 
     document.getElementById('btnPlay').addEventListener('click', e => {
@@ -517,7 +458,7 @@
       e.target.textContent = state.playing ? '⏸ Pausa' : '▶ Play';
       e.target.classList.toggle('active', state.playing);
     });
-    const speeds = [1, 2, 4, 8];
+    const speeds = [0.25, 0.5, 1, 2];
     document.getElementById('btnSpeed').addEventListener('click', e => {
       state.speed = speeds[(speeds.indexOf(state.speed) + 1) % speeds.length];
       e.target.textContent = `${state.speed}x`;
@@ -538,10 +479,8 @@
         const k = btn.dataset.layer;
         state.layers[k] = !state.layers[k];
         btn.classList.toggle('active', state.layers[k]);
-        const layerId = `layer-${k}`;
-        if (map.getLayer(layerId)) {
-          map.setLayoutProperty(layerId, 'visibility', state.layers[k] ? 'visible' : 'none');
-        }
+        const id = `layer-${k}`;
+        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', state.layers[k] ? 'visible' : 'none');
       });
     });
 
