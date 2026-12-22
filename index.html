@@ -82,6 +82,7 @@
 
     .hud-right {
       top: 14px; right: 14px; width: 295px; padding: 14px; display: none;
+      max-height: calc(100vh - 90px); overflow-y: auto;
     }
     .hud-right.open { display: block; }
     .kv {
@@ -101,7 +102,7 @@
 
     @media (max-width: 700px) {
       .hud-left { top: auto; bottom: 14px; left: 10px; right: 10px; width: auto; max-height: 45%; }
-      .hud-right { top: 58px; left: 10px; right: 10px; width: auto; max-height: 40%; overflow-y: auto; }
+      .hud-right { top: 58px; left: 10px; right: 10px; width: auto; max-height: 48%; }
       .hud-bottom { top: 8px; bottom: auto; left: 10px; right: 10px; transform: none; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; }
       .hud-bottom button { white-space: nowrap; }
       .maplibregl-ctrl-bottom-right { display: none; }
@@ -110,6 +111,9 @@
     .hud-bottom{align-items:center;flex-wrap:wrap;justify-content:center}
     .st{background:#161b22;color:#fff;padding:3px 9px;border-radius:12px;font:12px sans-serif;white-space:nowrap;cursor:pointer}
     @media(max-width:700px){.hud-bottom{top:auto!important;bottom:8px!important}.hud-left{bottom:80px!important}.hud-right{top:8px!important}}
+    .bus-list{display:flex;flex-direction:column;gap:4px}
+    #inspExtra .kv span:first-child{color:#79c0ff;font-weight:700;white-space:nowrap}
+    #inspExtra a{color:#79c0ff}
   </style>
 </head>
 <body><div id="map"></div>
@@ -122,7 +126,7 @@
 <select id="cuenca"><option value="">Todas las cuencas</option></select><input id="searchInput" class="input" type="search" placeholder="Barrio, estación o número de ruta">
 <div class="controls-row" style="margin-top:6px"><button id="btnNear">📍 Cerca de mí</button></div>
 <div class="controls-row" style="flex-wrap:wrap;margin-top:6px"><button data-fly="valle">Valle completo</button><button data-fly="centro">San Antonio</button><button data-fly="norte">Acevedo / Norte</button><button data-fly="occidente">San Javier / Occidente</button><button data-fly="sur">Envigado / Sur</button></div><div id="statsBox" class="stats">Cargando rutas…</div><div id="routeList" class="route-list"></div></div>
-<div id="inspector" class="panel hud-right"><div class="header"><h1 id="inspTitle"></h1><button id="btnCloseInsp">✕</button></div><div id="inspBody"></div></div>
+<div id="inspector" class="panel hud-right"><div class="header"><h1 id="inspTitle"></h1><button id="btnCloseInsp">✕</button></div><div id="inspBody"></div><div id="inspExtra"></div></div>
 <div class="panel hud-bottom"><button id="btnMenu">☰ Buscar</button><button id="btnStation">➤ Estación cercana</button><strong id="clock"></strong><span id="statusPill" class="pill">Cargando</span><button id="btnVoice">🎤 Hablar</button></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -209,11 +213,14 @@ function refresh(){
   map.getSource('paradas')?.setData(fc(paradas.flatMap((p,i)=>p[3].some(([r])=>ali.has(r))?[point([p[0],p[1]],{i})]:[])));
   for(const id of['cuencas','cuencas-line'])if(map.getSource('cuencas'))map.setLayoutProperty(id,'visibility',state.layers.cuencas?'visible':'none');
   const list=shown.filter(isBus);
-  $('statsBox').textContent=`${routes.length} líneas y rutas · ${list.length} de bus visibles`+(list.length>100?' (lista de 100: afina la búsqueda)':'')+(active&&!list.length?'. Sin coincidencias.':'')+`. Sin servicio a esta hora: ${list.filter(r=>!r.s.some(s=>headway(s))).length}.`;
-  $('routeList').innerHTML=list.slice(0,100).map(r=>`<button class="route-item ${r.id===state.selected?'selected':''}" data-id="${esc(r.id)}"><span><span class="route-code">${esc(r.n)}</span> · ${esc(r.l)}</span></button>`).join('');
+  const busca=words.filter(w=>w!=='estacion');
+  const est=busca.length&&!state.selected?[...new Map(stations.map((s,i)=>[s[2],i]))].filter(([n])=>busca.every(w=>norm(n).includes(w))).slice(0,3):[];
+  $('statsBox').textContent=`${routes.length} líneas y rutas · ${list.length} de bus visibles`+(list.length>100?' (lista de 100: afina la búsqueda)':'')+(active&&!list.length&&!est.length?'. Sin coincidencias.':'')+`. Sin servicio a esta hora: ${list.filter(r=>!r.s.some(s=>headway(s))).length}.`;
+  $('routeList').innerHTML=est.map(([n,i])=>`<button class="route-item" data-st="${i}"><span>🚉 Estación ${esc(n)}: ver buses</span></button>`).join('')+list.slice(0,100).map(r=>`<button class="route-item ${r.id===state.selected?'selected':''}" data-id="${esc(r.id)}"><span><span class="route-code">${esc(r.n)}</span> · ${esc(r.l)}</span></button>`).join('');
   return list;
 }
 function inspect(r){
+  extra('');
   const st=lineState(r),hit=isBus(r)?impact(r):[];
   const rows=[['Estado',st?`${st.estado} (${st.fuente})`:'Estimado por horario'],...(hit.length?[['Afectada por línea',hit.join(', ')]]:[]),...(r.g==='ali'?[['Sentido',[...new Set(r.s.map(s=>sentidoLabel(s.sentido)))].join(' / ')]]:[]),['Frecuencia',st?.estado==='fuera'?'fuera de servicio':freqText(r)],['Recorrido',`${Math.round(r.s[0].d/60)} min aprox.`],['Horario',(r.src||'Sin dato')+(r.s.some(x=>x.other)?' (el recorrido actual es distinto)':'')],...(r.s.some(x=>x.h)?[['Destinos',[...new Set(r.s.map(x=>x.h).filter(Boolean))].join(' / ')]]:[])];
   $('inspTitle').textContent=`${r.n} · ${r.l}`;
@@ -268,8 +275,26 @@ function arrivals(q){
   }
   return[...out].map(([k,{wait,h}])=>[k,h?h<90?'paso continuo':`${Math.ceil(wait/60)} y ${Math.ceil((wait+h)/60)} min`:'sin servicio']);
 }
-function showCard(title,rows){$('inspTitle').textContent=title;$('inspBody').innerHTML=rows.map(([k,v])=>`<div class="kv"><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join('');$('inspector').classList.add('open')}
-function showStation(n,q){state.follow=null;state.card=()=>showCard(n,[...arrivals(q),['Dato','Estimado por horario']]);state.card()}
+function showCard(title,rows,mas=''){extra(mas);$('inspTitle').textContent=title;$('inspBody').innerHTML=rows.map(([k,v])=>`<div class="kv"><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join('');$('inspector').classList.add('open')}
+// Rutas integradas que el Metro lista por estación; no hay recorridos ni horarios publicados para dibujarlas.
+const FUENTE_INTEGRADAS='https://www.metrodemedellin.gov.co/en/travel-with-us/integrated-system/line-a';
+const INTEGRADAS={
+  'Ayurá':[['6380','Ayurá - San Mateo'],['6405','Alto de Misael A'],['6402-1','San Lucas 1'],['C-ITA','Circular Itagüí']],
+  'Envigado':[['6403','Loma del Chocho'],['6404','Loma del Escobero - Farolito'],['6406','El Salado'],['6407','El Dorado - San José - Mangazul'],['6408','San Rafael - La Mina'],['6410','Chinguí'],['6402-2','San Lucas 2'],['Palmas','Alto de Las Palmas'],['','Arenales'],['','Calatrava'],['','Alto de las Flores']],
+  'Itaguí':[['317','Barichara - Limonar (San Antonio de Prado)'],['5420','San Francisco'],['5422','San Francisco'],['5423','Cedros de Badajoz - Yarumito'],['6420','Señorial - Trianón'],['7423','Lomitas'],['C-SAB-1','La Doctora'],['Estrella 7','Ferrería - Metro Itagüí']],
+  'Sabaneta':[['318','San Antonio de Prado - Compartir - Pradito - El Descanso'],['319','San Antonio de Prado - El Vergel'],['','La Inmaculada'],['','Aves María'],['','Casimbas'],['','Santa María La Nueva - Olivares - Zuleta'],['','Villa Lía - Santana - San Pío']],
+  'La Estrella':[['7420','Cañaveralejo'],['7421','Pan de Azúcar'],['9420','Caldas - La 50'],['9420','Caldas - La Miel - La Variante'],['9420','Caldas - La Tablaza - La Variante'],['9422','Caldas - Los Lagos - La 50'],['318i','Prado - La Estrella'],['Estrella 3','Comfama - Metro'],['Estrella 5','Comfama - Metro'],['Estrella 7A','Ferrería - La Estrella'],['','Pueblo Viejo - Metro'],['','San José']]
+};
+const botonRuta=r=>`<button class="route-item" data-id="${esc(r.id)}"><span><span class="route-code">${esc(r.n)}</span> · ${esc(r.l)}</span></button>`;
+function extra(html){const e=$('inspExtra');if(e.dataset.h!==html){e.innerHTML=html;e.dataset.h=html}}
+function busesDe(n,q){
+  const cerca=routes.filter(r=>isBus(r)&&isNear(r,q)).sort((a,b)=>a.n.localeCompare(b.n,'es',{numeric:true})),lista=INTEGRADAS[n];
+  let h='';
+  if(cerca.length)h+=`<div class="section">Buses a menos de 300 m · toca uno</div><div class="bus-list">${cerca.map(botonRuta).join('')}</div>`;
+  if(lista)h+=`<div class="section">Rutas integradas · sin mapa ni horario</div>${lista.map(([c,d])=>`<div class="kv"><span>${esc(c||'—')}</span><span>${esc(d)}</span></div>`).join('')}<p class="desc">Según la <a href="${FUENTE_INTEGRADAS}" target="_blank" rel="noopener">página de la línea A del Metro</a>, consultada el 22 dic 2026. Pueden haber cambiado.</p>`;
+  return h||'<p class="desc">No hay buses cargados junto a esta estación.</p>';
+}
+function showStation(n,q){state.follow=null;const mas=busesDe(n,q);state.card=()=>showCard(n,[...arrivals(q),['Dato','Estimado por horario']],mas);state.card()}
 function dots(){
   const out=[];let seen=false;
   if(state.layers.dots)for(const r of shown)r.s.forEach((s,si)=>{
@@ -328,7 +353,12 @@ map.on('load',async()=>{
   })(0);
 });
 $('searchInput').addEventListener('input',()=>{state.selected=null;refresh()});
-$('routeList').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)select(b.dataset.id)});
+$('routeList').addEventListener('click',e=>{
+  const st=e.target.closest('[data-st]');
+  if(st){const[x,y,n]=stations[st.dataset.st];$('menu').classList.remove('open');$('searchInput').value='';refresh();map.flyTo({center:[x,y],zoom:15});showStation(n,[x,y]);return}
+  const b=e.target.closest('[data-id]');if(b)select(b.dataset.id);
+});
+$('inspExtra').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(!b)return;state.selected=null;$('cuenca').value='';select(b.dataset.id)});
 $('btnPlay').onclick=e=>{reanchor();state.playing=!state.playing;e.target.textContent=state.playing?'⏸ Pausa':'▶ Seguir'};
 $('btnSpeed').onclick=e=>{reanchor();state.speed={1:10,10:60,60:1}[state.speed];e.target.textContent=state.speed+'x'};
 $('btnNow').onclick=()=>{reanchor(bogota().t)};
