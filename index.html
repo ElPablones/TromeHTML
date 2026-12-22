@@ -215,7 +215,7 @@
       return String(val ?? 'N/D');
     }
 
-    const API = 'https://metrogis.metrodemedellin.gov.co/server2/rest/services/Hosted/ServiciosOpenData_gdb/FeatureServer/2/query?where=1%3D1&outFields=*&outSR=4326&f=geojson';
+    const API = 'https://utility.arcgis.com/usrsvcs/servers/890bb205825b44019510b8d8954a7e81';
 
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
