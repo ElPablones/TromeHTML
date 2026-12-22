@@ -98,6 +98,14 @@
       padding: 6px 10px; border-radius: 999px;
     }
     .hud-bottom button { border-radius: 999px; padding: 5px 11px; }
+
+    @media (max-width: 700px) {
+      .hud-left { top: auto; bottom: 14px; left: 10px; right: 10px; width: auto; max-height: 45%; }
+      .hud-right { top: 58px; left: 10px; right: 10px; width: auto; max-height: 40%; overflow-y: auto; }
+      .hud-bottom { top: 8px; bottom: auto; left: 10px; right: 10px; transform: none; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; }
+      .hud-bottom button { white-space: nowrap; }
+      .maplibregl-ctrl-bottom-right { display: none; }
+    }
   </style>
 </head>
 <body>
@@ -109,7 +117,7 @@
       <span id="statusPill" class="pill">Cargando</span>
     </div>
     <p class="desc">
-      Lee <code>./alimentadores.geojson</code> desde el repositorio. Simulación esquemática (sin GPS en vivo).
+      Rutas del archivo del repositorio o del servicio del Metro. Simulación esquemática (sin GPS en vivo).
     </p>
 
     <div class="section">Simulación y cámara</div>
@@ -136,7 +144,7 @@
       <input id="searchInput" class="input" type="search" placeholder="Ruta, itinerario o código..." />
     </div>
 
-    <div id="statsBox" class="stats">Leyendo ./alimentadores.geojson…</div>
+    <div id="statsBox" class="stats">Cargando rutas…</div>
     <div id="routeList" class="route-list"></div>
   </div>
 
@@ -178,7 +186,7 @@
       bearing: -15,
       antialias: true
     });
-    map.addControl(new maplibregl.NavigationControl(), 'top-right');
+    map.addControl(new maplibregl.NavigationControl(), 'bottom-right');
 
     const state = {
       playing: true,
@@ -207,6 +215,34 @@
       return String(val ?? 'N/D');
     }
 
+    const API = 'https://metrogis.metrodemedellin.gov.co/server2/rest/services/Hosted/ServiciosOpenData_gdb/FeatureServer/2/query?where=1%3D1&outFields=*&outSR=4326&f=geojson';
+
+    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+    async function getJSON(url) {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }
+
+    // Primero el archivo del repositorio; si no trae rutas, el servicio del Metro (por páginas).
+    async function loadFeeders() {
+      try {
+        const local = normalizeGeoJSON(await getJSON('./alimentadores.geojson'));
+        if (local.length) return { list: local, source: 'Archivo local' };
+      } catch (err) { console.warn('GeoJSON local:', err); }
+      const all = [];
+      for (let page = 0; page < 20; page++) {
+        const json = await getJSON(`${API}&resultOffset=${all.length}`);
+        const batch = json.features || [];
+        all.push(...batch);
+        if (!batch.length || !(json.exceededTransferLimit || json.properties?.exceededTransferLimit)) break;
+      }
+      const list = normalizeGeoJSON({ features: all });
+      if (!list.length) throw new Error('Sin rutas');
+      return { list, source: 'API del Metro' };
+    }
+
     function extractLines(geometry) {
       if (!geometry) return [];
       if (geometry.type === 'LineString') return [geometry.coordinates];
@@ -220,11 +256,12 @@
       list.forEach((feat, idx) => {
         const lines = extractLines(feat.geometry);
         if (!lines.length) return;
-        const p = feat.properties || {};
+        // Nombres de campo sin distinguir mayúsculas
+        const p = Object.fromEntries(Object.entries(feat.properties || {}).map(([k, v]) => [k.toLowerCase(), v]));
         const codigo = p.codigo_ruta ?? idx + 1;
         const ruta = String(p.ruta ?? codigo).trim();
         const linea = String(p.linea ?? ruta).trim();
-        const itinerario = String(p.Itinerario ?? p.itinerario ?? '').trim();
+        const itinerario = String(p.itinerario ?? '').trim();
         const cuenca = String(p.cuenca ?? 'General').trim();
         const sentido = p.sentido ?? '';
         const sistema = String(p.sistema ?? 'SITVA').trim();
@@ -277,27 +314,37 @@
         }
       });
 
-      feederFeatures.slice(0, 120).forEach((f, idx) => {
-        const p = f.properties;
-        agents.push({
-          group: 'feeders',
-          title: `${p.ruta} · ${p.linea}`,
-          color: p._color,
-          coords: f.geometry.coordinates,
-          t: (idx * 0.19) % 1,
-          dir: idx % 2 === 0 ? 1 : -1,
-          rate: 0.012,
-          peakOnly: idx % 3 === 0
-        });
-      });
     }
 
+    let feederAgents = [];
+    function rebuildFeederAgents(list) {
+      feederAgents = list.map((f, idx) => ({
+        group: 'feeders',
+        color: f.properties._color,
+        coords: f.geometry.coordinates,
+        t: (idx * 0.19) % 1,
+        dir: idx % 2 === 0 ? 1 : -1,
+        rate: 0.012,
+        peakOnly: idx % 3 === 0
+      }));
+    }
+
+    // Avanza según la distancia recorrida, no según el número de vértices.
+    const lengths = new WeakMap();
     function lerpLine(coords, t) {
-      const n = coords.length - 1;
-      const s = Math.max(0, Math.min(n - 0.0001, t * n));
-      const i = Math.floor(s);
-      const frac = s - i;
-      const a = coords[i], b = coords[i + 1];
+      let acc = lengths.get(coords);
+      if (!acc) {
+        acc = [0];
+        for (let i = 1; i < coords.length; i++) {
+          acc.push(acc[i - 1] + Math.hypot(coords[i][0] - coords[i - 1][0], coords[i][1] - coords[i - 1][1]));
+        }
+        lengths.set(coords, acc);
+      }
+      const d = Math.max(0, Math.min(1, t)) * acc[acc.length - 1];
+      let i = 1;
+      while (i < acc.length - 1 && acc[i] < d) i++;
+      const frac = (d - acc[i - 1]) / (acc[i] - acc[i - 1] || 1);
+      const a = coords[i - 1], b = coords[i];
       return [a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac];
     }
 
@@ -305,7 +352,7 @@
       const cuencas = [...new Set(feederFeatures.map(f => f.properties.cuenca))].sort();
       const sel = document.getElementById('cuencaFilter');
       const prev = sel.value;
-      sel.innerHTML = '<option value="ALL">Todas las cuencas</option>' + cuencas.map(c => `<option value="${c}">${c}</option>`).join('');
+      sel.innerHTML = '<option value="ALL">Todas las cuencas</option>' + cuencas.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
       if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
 
       const q = document.getElementById('searchInput').value.trim().toLowerCase();
@@ -324,27 +371,27 @@
       filtered.forEach(f => { if (!unique.has(f.properties._key)) unique.set(f.properties._key, f); });
 
       const listEl = document.getElementById('routeList');
-      listEl.innerHTML = [...unique.values()].slice(0, 80).map(f => {
+      listEl.innerHTML = [...unique.values()].map(f => {
         const p = f.properties;
         const active = state.selectedKey === p._key ? 'selected' : '';
-        return `<button class="route-item ${active}" data-key="${p._key}">
-          <span><span class="route-code">${p.ruta}</span> · ${p.Itinerario || p.linea}</span>
-          <span style="color:#9ba3b0">C${p.cuenca}</span>
+        return `<button class="route-item ${active}" data-key="${esc(p._key)}">
+          <span><span class="route-code">${esc(p.ruta)}</span> · ${esc(p.Itinerario || p.linea)}</span>
+          <span style="color:#9ba3b0">C${esc(p.cuenca)}</span>
         </button>`;
       }).join('');
 
+      // El mapa y los buses muestran lo mismo que el filtro
+      const shown = state.selectedKey ? filtered.filter(f => f.properties._key === state.selectedKey) : filtered;
+      rebuildFeederAgents(shown);
       if (map.getLayer('layer-feeders')) {
-        const filters = ['all'];
-        if (cFilter !== 'ALL') filters.push(['==', ['get', 'cuenca'], cFilter]);
-        if (state.selectedKey) filters.push(['==', ['get', '_key'], state.selectedKey]);
-        map.setFilter('layer-feeders', filters.length > 1 ? filters : null);
+        map.setFilter('layer-feeders', ['in', ['get', '_key'], ['literal', shown.map(f => f.properties._key)]]);
       }
     }
 
     function openInspector(title, rows) {
       document.getElementById('inspTitle').textContent = title;
       document.getElementById('inspBody').innerHTML = rows
-        .map(([k, v]) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`)
+        .map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><span>${esc(v)}</span></div>`)
         .join('');
       document.getElementById('inspector').classList.add('open');
     }
@@ -395,20 +442,21 @@
         openInspector(p.name, [['Código', p.id], ['Modo', 'Troncal / Tranvía']]);
       });
 
+      let loaded = false;
       try {
-        const res = await fetch('./alimentadores.geojson', { cache: 'no-store' });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const json = await res.json();
-        feederFeatures = normalizeGeoJSON(json);
-        map.getSource('feeders').setData({ type: 'FeatureCollection', features: feederFeatures });
-        document.getElementById('statusPill').textContent = 'Repo OK';
-      } catch {
-        document.getElementById('statusPill').textContent = 'Sin GeoJSON';
-        document.getElementById('statsBox').textContent = 'No se pudo leer ./alimentadores.geojson en el repositorio.';
+        const { list, source } = await loadFeeders();
+        feederFeatures = list;
+        map.getSource('feeders').setData({ type: 'FeatureCollection', features: list });
+        document.getElementById('statusPill').textContent = source;
+        loaded = true;
+      } catch (err) {
+        console.error(err);
+        document.getElementById('statusPill').textContent = 'Sin rutas';
       }
 
       rebuildAgents();
       renderFilterUI();
+      if (!loaded) document.getElementById('statsBox').textContent = 'No se pudieron cargar las rutas. Agrega un GeoJSON con features o revisa la conexión con el servicio del Metro.';
 
       let lastTime = performance.now();
       function frame(now) {
@@ -416,7 +464,7 @@
         lastTime = now;
 
         if (state.playing) {
-          agents.forEach(a => {
+          [...agents, ...feederAgents].forEach(a => {
             a.t += a.dir * a.rate * state.speed * dt;
             if (a.t >= 1) { a.t = 1; a.dir = -1; }
             if (a.t <= 0) { a.t = 0; a.dir = 1; }
@@ -425,7 +473,7 @@
 
         const features = [];
         if (state.layers.buses) {
-          agents.forEach(a => {
+          [...agents, ...feederAgents].forEach(a => {
             if (!state.layers[a.group]) return;
             if (!state.peak && a.peakOnly) return;
             features.push({
