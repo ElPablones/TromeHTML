@@ -1,0 +1,22 @@
+name: Estado de líneas
+on:
+  schedule: [{cron: '*/10 * * * *'}]
+  workflow_dispatch:
+permissions: {contents: write}
+concurrency: estado
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - run: node scripts/sync-estado.mjs
+        env: {ESTADO_SOURCE_URL: '${{ vars.ESTADO_SOURCE_URL }}'}
+      - name: Publicar en la rama estado
+        run: |
+          cp estado-lineas.json /tmp/e.json
+          git checkout --orphan tmp && git rm -rfq .
+          cp /tmp/e.json estado-lineas.json && git add estado-lineas.json
+          git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm estado
+          git push -f origin HEAD:estado
