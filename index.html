@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SITVA 3D — Mapa Esquemático del Metro de Medellín</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d1117;
+      color: #e6edf3;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+    #app { width: 100%; height: 100%; position: relative; }
+    canvas { display: block; outline: none; }
+
+    /* Panel superior izquierdo */
+    .hud-top {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 300px;
+      pointer-events: none;
+    }
+    .card {
+      background: rgba(13, 17, 23, 0.84);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(240, 246, 252, 0.14);
+      border-radius: 10px;
+      padding: 12px 14px;
+      pointer-events: auto;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .title-row h1 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      color: #fff;
+    }
+    .badge {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(56, 139, 253, 0.18);
+      color: #79c0ff;
+      border: 1px solid rgba(56, 139, 253, 0.35);
+      white-space: nowrap;
+    }
+    .subtitle {
+      font-size: 11px;
+      color: #9ba3b0;
+      line-height: 1.35;
+    }
+
+    /* Controles de simulación */
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    button {
+      background: rgba(255, 255, 255, 0.08);
+      color: #e6edf3;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover { background: rgba(255, 255, 255, 0.15); }
+    button.active {
+      background: #1f6feb;
+      border-color: #388bfd;
+      color: #fff;
+    }
+
+    /* Filtros de capas */
+    .section-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: #8b949e;
+      margin: 8px 0 5px;
+      font-weight: 700;
+    }
+    .toggles {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+    .toggle-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      justify-content: flex-start;
+      font-size: 11px;
+      padding: 5px 8px;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* Vistas rápidas abajo */
+    .hud-bottom {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+      background: rgba(13, 17, 23, 0.84);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(240, 246, 252, 0.14);
+      border-radius: 999px;
+      padding: 6px 10px;
+    }
+
+    /* Panel de inspección derecho */
+    .inspector {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      width: 265px;
+      z-index: 10;
+      display: none;
+    }
+    .inspector.visible { display: block; }
+    .inspector h2 {
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .line-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #fff;
+      padding: 0 6px;
+    }
+    .kv {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      padding: 4px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      gap: 8px;
+    }
+    .kv:last-child { border-bottom: none; }
+    .kv span:first-child { color: #8b949e; }
+    .kv span:last-child { color: #fff; font-weight: 600; text-align: right; }
+
+    /* Etiquetas 3D proyectadas */
+    .label-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 2;
+    }
+    .station-label {
+      position: absolute;
+      transform: translate(-50%, -140%);
+      font-size: 10px;
+      font-weight: 600;
+      color: rgba(230, 237, 243, 0.92);
+      background: rgba(13, 17, 23, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 1px 5px;
+      border-radius: 4px;
+      white-space: nowrap;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+    }
+    .station-label.hub {
+      font-weight: 800;
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.35);
+      background: rgba(13, 17, 23, 0.88);
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="labels" class="label-layer"></div>
+
+    <div class="hud-top">
+      <div class="card">
+        <div class="title-row">
+          <h1>SITVA Medellín 3D</h1>
+          <span class="badge">Simulación esquemática</span>
+        </div>
+        <p class="subtitle">
+          12 líneas operativas (A, B, T, K, J, L, H, M, P, 1, 2, O) + capa opcional E (en construcción). Posiciones estimadas, no GPS en vivo.
+        </p>
+
+        <div class="row">
+          <button id="btnPlay" class="active">⏸ Pausa</button>
+          <button id="btnSpeed" title="Velocidad de simulación">4x</button>
+          <button id="btnMode" class="active">Hora Pico</button>
+          <button id="btnLabels" class="active">Etiquetas</button>
+          <button id="btnCopy">Copiar vista</button>
+        </div>
+
+        <div class="section-label">Capas</div>
+        <div class="toggles">
+          <button class="toggle-btn active" data-layer="metro">
+            <span class="dot" style="background:#0066b3"></span> Metro (A, B)
+          </button>
+          <button class="toggle-btn active" data-layer="tram">
+            <span class="dot" style="background:#43b02a"></span> Tranvía (T)
+          </button>
+          <button class="toggle-btn active" data-layer="cable">
+            <span class="dot" style="background:#a3c617"></span> Cables (6)
+          </button>
+          <button class="toggle-btn active" data-layer="brt">
+            <span class="dot" style="background:#1c7c8c"></span> Buses (1, 2, O)
+          </button>
+          <button class="toggle-btn" data-layer="future" style="grid-column: span 2;">
+            <span class="dot" style="background:#e67e22"></span> Línea E (en construcción)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="inspector" class="card inspector">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+        <h2 id="inspTitle">—</h2>
+        <button id="btnCloseInsp" style="padding:2px 6px;">✕</button>
+      </div>
+      <div id="inspBody"></div>
+    </div>
+
+    <div class="hud-bottom">
+      <button data-view="valley">Valle completo</button>
+      <button data-view="sanAntonio">San Antonio</button>
+      <button data-view="acevedo">Acevedo / K / P</button>
+      <button data-view="oriente">Oriente / T / H</button>
+      <button data-view="sanJavier">San Javier / J</button>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // -----------------------------
+    // Escena, Cámara y Renderizador
+    // -----------------------------
+    const app = document.getElementById('app');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0d1117);
+    scene.fog = new THREE.FogExp2(0x0d1117, 0.0042);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.5, 600);
+    camera.position.set(18, 72, 92);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    app.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.maxPolarAngle = Math.PI * 0.485;
+    controls.minDistance = 12;
+    controls.maxDistance = 240;
+    controls.target.set(0, 0, -2);
+
+    // Iluminación
+    scene.add(new THREE.AmbientLight(0xdbeafe, 0.65));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
+    dirLight.position.set(55, 110, 60);
+    scene.add(dirLight);
+    const fillLight = new THREE.DirectionalLight(0x60a5fa, 0.35);
+    fillLight.position.set(-60, 40, -50);
+    scene.add(fillLight);
+
+    // Suelo y grilla sutil del Valle de Aburrá
+    const grid = new THREE.GridHelper(220, 44, 0x21262d, 0x161b22);
+    grid.position.y = -0.05;
+    scene.add(grid);
+
+    // Río Medellín (eje esquemático central N-S)
+    const riverPts = [
+      new THREE.Vector3(-4, 0.02, -62),
+      new THREE.Vector3(-2, 0.02, -32),
+      new THREE.Vector3(-1, 0.02, 0),
+      new THREE.Vector3(0, 0.02, 32),
+      new THREE.Vector3(-1, 0.02, 62),
+    ];
+    const riverCurve = new THREE.CatmullRomCurve3(riverPts);
+    const riverGeo = new THREE.TubeGeometry(riverCurve, 80, 1.15, 6, false);
+    const riverMat = new THREE.MeshStandardMaterial({ color: 0x1b4f72, roughness: 0.4, metalness: 0.1 });
+    const riverMesh = new THREE.Mesh(riverGeo, riverMat);
+    riverMesh.scale.y = 0.08;
+    scene.add(riverMesh);
+
+    // -----------------------------
+    // Definición esquemática SITVA
+    // -----------------------------
+    const LINES = [
+      {
+        id: 'A', name: 'Línea A (Metro)', mode: 'metro', color: 0x0066b3, hex: '#0066b3',
+        travelMin: 42, speedKmh: 40, peakHeadway: '2:50', fleet: '80 trenes (A+B)',
+        lengthKm: 25.8, vehicleType: 'train', elevated: 1.6, countPeak: 14, countOff: 8,
+        points: [
+          [-2, 1.6, -54], [-2, 1.6, -48], [-2, 1.6, -42], [-2, 1.6, -36], [-2, 1.6, -30],
+          [-2, 1.6, -24], [-2, 1.6, -18], [-2, 1.6, -12], [-2, 1.6, -6],  [-2, 1.6, 0],
+          [-2, 1.6, 6],   [-2, 1.6, 12],  [-2, 1.6, 18],  [-2, 1.6, 24],  [-2, 1.6, 30],
+          [-2, 1.6, 36],  [-2, 1.6, 42],  [-2, 1.6, 48],  [-2, 1.6, 54],  [-2, 1.6, 60],
+          [-2, 1.6, 66]
+        ],
+        stations: [
+          { name: 'Niquía', hub: false }, { name: 'Bello', hub: false }, { name: 'Madera', hub: false },
+          { name: 'Acevedo', hub: true, services: 'Transferencia K y P' },
+          { name: 'Tricentenario', hub: false }, { name: 'Caribe', hub: true, services: 'Transferencia peatonal O' },
+          { name: 'Universidad', hub: false }, { name: 'Hospital', hub: true, services: 'Transferencia Línea 1' },
+          { name: 'Prado', hub: false }, { name: 'Parque Berrío', hub: false },
+          { name: 'San Antonio', hub: true, services: 'Transferencia B y T' },
+          { name: 'Alpujarra', hub: false }, { name: 'Exposiciones', hub: false },
+          { name: 'Industriales', hub: true, services: 'Transferencia 1 y 2' },
+          { name: 'Poblado', hub: false }, { name: 'Aguacatala', hub: false },
+          { name: 'Ayurá', hub: false }, { name: 'Envigado', hub: false },
+          { name: 'Itagüí', hub: false }, { name: 'Sabaneta', hub: false }, { name: 'La Estrella', hub: false }
+        ]
+      },
+      {
+        id: 'B', name: 'Línea B (Metro)', mode: 'metro', color: 0xf58220, hex: '#f58220',
+        travelMin: 10.5, speedKmh: 40, peakHeadway: '3:50', fleet: 'Compartida con A',
+        lengthKm: 5.5, vehicleType: 'train', elevated: 1.8, countPeak: 6, countOff: 4,
+        points: [
+          [-2, 1.8, 0], [-10, 1.8, 0], [-18, 1.8, 0], [-26, 1.8, 0], [-34, 1.8, 0], [-42, 1.8, 0]
+        ],
+        stations: [
+          { name: 'San Antonio', hub: true, services: 'Transferencia A y T' },
+          { name: 'Cisneros', hub: true, services: 'Transferencia Línea 1' },
+          { name: 'Suramericana', hub: false }, { name: 'Estadio', hub: false },
+          { name: 'Floresta', hub: true, services: 'Transferencia peatonal O' },
+          { name: 'Santa Lucía', hub: false }, { name: 'San Javier', hub: true, services: 'Transferencia J' }
+        ].slice(0, 6)
+      },
+      {
+        id: 'T', name: 'Tranvía T-A', mode: 'tram', color: 0x43b02a, hex: '#43b02a',
+        travelMin: 19, speedKmh: 16, peakHeadway: '4:44', fleet: '12 tranvías',
+        lengthKm: 4.2, vehicleType: 'tram', elevated: 0.45, countPeak: 6, countOff: 4,
+        points: [
+          [-2, 0.45, 0], [5, 0.45, 0], [12, 0.45, 0], [19, 0.45, 0],
+          [26, 0.45, 0], [33, 0.45, 0], [40, 0.45, 0]
+        ],
+        stations: [
+          { name: 'San Antonio', hub: true }, { name: 'San José', hub: false },
+          { name: 'Pabellón del Agua', hub: false }, { name: 'Bicentenario', hub: false },
+          { name: 'Buenos Aires', hub: false }, { name: 'Miraflores', hub: true, services: 'Transferencia M' },
+          { name: 'Oriente', hub: true, services: 'Transferencia H' }
+        ]
+      },
+      {
+        id: 'K', name: 'Metrocable K', mode: 'cable', color: 0xa3c617, hex: '#a3c617',
+        travelMin: 9, speedKmh: 18, peakHeadway: '0:12', fleet: '93 telecabinas · 20 pilonas',
+        lengthKm: 2.07, vehicleType: 'cable', elevated: 4, countPeak: 14, countOff: 10, pylons: 20,
+        points: [[-2, 2.2, -36], [7, 4.5, -36], [16, 7.2, -36], [25, 10.0, -36]],
+        stations: [
+          { name: 'Acevedo', hub: true }, { name: 'Andalucía', hub: false },
+          { name: 'Popular', hub: false }, { name: 'Santo Domingo', hub: true, services: 'Transferencia L' }
+        ]
+      },
+      {
+        id: 'L', name: 'Metrocable L (Arví)', mode: 'cable', color: 0x8b6f2f, hex: '#8b6f2f',
+        travelMin: 15, speedKmh: 18, peakHeadway: '0:14', fleet: '55 telecabinas · 23 pilonas',
+        lengthKm: 4.6, vehicleType: 'cable', elevated: 10, countPeak: 10, countOff: 7, pylons: 23,
+        points: [[25, 10.0, -36], [48, 16.5, -36]],
+        stations: [
+          { name: 'Santo Domingo', hub: true }, { name: 'Arví', hub: false, services: 'Parque ecoturístico' }
+        ]
+      },
+      {
+        id: 'P', name: 'Metrocable P', mode: 'cable', color: 0xd61a21, hex: '#d61a21',
+        travelMin: 10, speedKmh: 19, peakHeadway: '0:11', fleet: '137 telecabinas · 29 pilonas',
+        lengthKm: 2.7, vehicleType: 'cable', elevated: 4, countPeak: 16, countOff: 10, pylons: 29,
+        points: [[-2, 2.2, -36], [-13, 4.8, -36], [-24, 7.6, -36], [-35, 10.8, -36]],
+        stations: [
+          { name: 'Acevedo', hub: true }, { name: 'SENA', hub: false },
+          { name: 'Doce de Octubre', hub: false }, { name: 'El Progreso', hub: false }
+        ]
+      },
+      {
+        id: 'J', name: 'Metrocable J', mode: 'cable', color: 0xf4c400, hex: '#f4c400',
+        travelMin: 12, speedKmh: 18, peakHeadway: '0:12', fleet: '119 telecabinas · 31 pilonas',
+        lengthKm: 2.7, vehicleType: 'cable', elevated: 4, countPeak: 14, countOff: 9, pylons: 31,
+        points: [[-42, 2.2, 0], [-42, 5.0, -9], [-42, 7.8, -18], [-42, 10.6, -27]],
+        stations: [
+          { name: 'San Javier', hub: true }, { name: 'Juan XXIII', hub: false },
+          { name: 'Vallejuelos', hub: false }, { name: 'La Aurora', hub: false }
+        ]
+      },
+      {
+        id: 'M', name: 'Metrocable M', mode: 'cable', color: 0x7b2c88, hex: '#7b2c88',
+        travelMin: 4, speedKmh: 18, peakHeadway: '0:09', fleet: '51 telecabinas · 11 pilonas',
+        lengthKm: 1.05, vehicleType: 'cable', elevated: 2.5, countPeak: 10, countOff: 7, pylons: 11,
+        points: [[33, 1.0, 0], [33, 4.2, -7], [33, 7.0, -14]],
+        stations: [
+          { name: 'Miraflores', hub: true }, { name: 'El Pinal', hub: false }, { name: 'Trece de Noviembre', hub: false }
+        ]
+      },
+      {
+        id: 'H', name: 'Metrocable H', mode: 'cable', color: 0xd61c7c, hex: '#d61c7c',
+        travelMin: 5, speedKmh: 18, peakHeadway: '0:13', fleet: '44 telecabinas · 10 pilonas',
+        lengthKm: 1.4, vehicleType: 'cable', elevated: 2.5, countPeak: 10, countOff: 7, pylons: 10,
+        points: [[40, 1.0, 0], [49, 4.5, -2], [58, 7.8, -4]],
+        stations: [
+          { name: 'Oriente', hub: true }, { name: 'Las Torres', hub: false }, { name: 'Villa Sierra', hub: false }
+        ]
+      },
+      {
+        id: '1', name: 'Línea 1 (Metroplús BRT)', mode: 'brt', color: 0x1c7c8c, hex: '#1c7c8c',
+        travelMin: 45, speedKmh: 16, peakHeadway: '2:45', fleet: '30 gas + 1 eléctrico',
+        lengthKm: 12.5, vehicleType: 'bus', elevated: 0.25, countPeak: 8, countOff: 5,
+        points: [
+          [12, 0.25, -30], [12, 0.25, -18], [5, 0.25, -12], [-2, 0.25, -12],
+          [-10, 0.25, 0], [-10, 0.25, 18], [-2, 0.25, 18], [-26, 0.25, 22]
+        ],
+        stations: [
+          { name: 'Parque Aranjuez', hub: true }, { name: 'Hospital', hub: true },
+          { name: 'Cisneros', hub: true }, { name: 'Industriales', hub: true }, { name: 'U. de M.', hub: true }
+        ]
+      },
+      {
+        id: '2', name: 'Línea 2 (Padrones)', mode: 'brt', color: 0x4da6a9, hex: '#4da6a9',
+        travelMin: 52, speedKmh: 13, peakHeadway: '4:17', fleet: '47 gas + 64 eléctricos (2+O)',
+        lengthKm: 13.5, vehicleType: 'bus', elevated: 0.22, countPeak: 7, countOff: 4,
+        points: [
+          [12, 0.22, -30], [16, 0.22, -16], [16, 0.22, 0], [16, 0.22, 18],
+          [-2, 0.22, 18], [-26, 0.22, 22]
+        ],
+        stations: [
+          { name: 'Parque Aranjuez', hub: true }, { name: 'San José', hub: false },
+          { name: 'Industriales', hub: true }, { name: 'U. de M.', hub: true }
+        ]
+      },
+      {
+        id: 'O', name: 'Línea O (Av. 80)', mode: 'brt', color: 0xe38c84, hex: '#e38c84',
+        travelMin: 45, speedKmh: 13, peakHeadway: '6:00', fleet: 'Compartida padrones',
+        lengthKm: 9.2, vehicleType: 'bus', elevated: 0.22, countPeak: 6, countOff: 4,
+        points: [
+          [-2, 0.22, -24], [-18, 0.22, -18], [-32, 0.22, -10], [-32, 0.22, 0],
+          [-32, 0.22, 12], [-26, 0.22, 22]
+        ],
+        stations: [
+          { name: 'Caribe', hub: true }, { name: 'Ciudadela Univ.', hub: false },
+          { name: 'Floresta', hub: true }, { name: 'La Palma', hub: true }
+        ]
+      },
+      {
+        id: 'E', name: 'Línea E (En construcción)', mode: 'future', color: 0xe67e22, hex: '#e67e22',
+        travelMin: 28, speedKmh: 20, peakHeadway: 'Proyecto', fleet: 'En obra',
+        lengthKm: 13.0, vehicleType: 'tram', elevated: 0.35, countPeak: 4, countOff: 2,
+        points: [
+          [-2, 0.35, -24], [-22, 0.35, -20], [-34, 0.35, 0], [-34, 0.35, 22], [-2, 0.35, 30]
+        ],
+        stations: [
+          { name: 'Caribe (E)', hub: false }, { name: 'La Palma (E)', hub: false }, { name: 'Aguacatala (E)', hub: false }
+        ]
+      }
+    ];
+
+    // Estado global
+    const state = {
+      playing: true,
+      speed: 4,
+      peak: true,
+      showLabels: true,
+      layers: { metro: true, tram: true, cable: true, brt: true, future: false }
+    };
+
+    const layerGroups = {
+      metro: new THREE.Group(),
+      tram: new THREE.Group(),
+      cable: new THREE.Group(),
+      brt: new THREE.Group(),
+      future: new THREE.Group()
+    };
+    Object.entries(layerGroups).forEach(([k, g]) => {
+      g.visible = state.layers[k];
+      scene.add(g);
+    });
+
+    const vehicles = [];
+    const pickables = [];
+    const labelItems = [];
+    const labelContainer = document.getElementById('labels');
+
+    function createVehicleMesh(type, color) {
+      const group = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.25 });
+      if (type === 'train') {
+        for (let i = -1; i <= 1; i++) {
+          const car = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.65, 1.85), mat);
+          car.position.z = i * 2.05;
+          group.add(car);
+        }
+      } else if (type === 'tram') {
+        for (let i = -0.5; i <= 0.5; i += 1) {
+          const car = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.6, 1.65), mat);
+          car.position.z = i * 1.8;
+          group.add(car);
+        }
+      } else if (type === 'cable') {
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.55, 0.6), mat);
+        cab.position.y = -0.45;
+        group.add(cab);
+      } else {
+        const bus = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.55, 1.9), mat);
+        group.add(bus);
+      }
+      return group;
+    }
+
+    // Construir vías, estaciones, pilonas y flota
+    LINES.forEach(line => {
+      const group = layerGroups[line.mode];
+      const vecs = line.points.map(p => new THREE.Vector3(p[0], p[1], p[2]));
+      const curve = new THREE.CatmullRomCurve3(vecs, false, 'catmullrom', 0.12);
+
+      // Trazado
+      const radius = line.mode === 'metro' ? 0.36 : line.mode === 'cable' ? 0.08 : 0.2;
+      const tube = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 64, radius, 8, false),
+        new THREE.MeshStandardMaterial({
+          color: line.color,
+          roughness: 0.45,
+          transparent: line.mode === 'future',
+          opacity: line.mode === 'future' ? 0.65 : 1
+        })
+      );
+      group.add(tube);
+
+      // Pilonas para cables
+      if (line.mode === 'cable') {
+        const pylonCount = Math.min(8, Math.max(3, Math.round((line.pylons || 10) / 3)));
+        const pylonMat = new THREE.MeshStandardMaterial({ color: 0x6e7681, roughness: 0.7 });
+        for (let i = 1; i < pylonCount; i++) {
+          const p = curve.getPoint(i / pylonCount);
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, p.y, 6), pylonMat);
+          col.position.set(p.x, p.y / 2, p.z);
+          group.add(col);
+        }
+      }
+
+      // Estaciones
+      line.stations.forEach((st, idx) => {
+        const t = line.stations.length === 1 ? 0 : idx / (line.stations.length - 1);
+        const pos = curve.getPoint(t);
+        const geo = st.hub
+          ? new THREE.CylinderGeometry(0.85, 0.85, 0.35, 16)
+          : new THREE.SphereGeometry(0.45, 12, 12);
+        const mat = new THREE.MeshStandardMaterial({
+          color: st.hub ? 0xffffff : 0xc9d1d9,
+          emissive: st.hub ? line.color : 0x000000,
+          emissiveIntensity: st.hub ? 0.35 : 0
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.copy(pos);
+        mesh.position.y += 0.28;
+        mesh.userData = {
+          kind: 'station',
+          line,
+          station: st
+        };
+        group.add(mesh);
+        pickables.push(mesh);
+
+        // Etiqueta flotante (solo hubs o estaciones clave)
+        if (st.hub || idx === 0 || idx === line.stations.length - 1) {
+          const el = document.createElement('div');
+          el.className = 'station-label' + (st.hub ? ' hub' : '');
+          el.textContent = st.name;
+          labelContainer.appendChild(el);
+          labelItems.push({ el, pos: mesh.position.clone(), mode: line.mode });
+        }
+      });
+
+      // Vehículos (creamos la flota de hora pico y ocultamos los sobrantes en hora valle)
+      for (let i = 0; i < line.countPeak; i++) {
+        const mesh = createVehicleMesh(line.vehicleType, line.color);
+        const dir = i % 2 === 0 ? 1 : -1;
+        const progress = (i / line.countPeak + (dir === -1 ? 0.17 : 0)) % 1;
+        const vData = {
+          id: `${line.id}-${String(i + 1).padStart(2, '0')}`,
+          line,
+          curve,
+          mesh,
+          dir,
+          progress,
+          visibleInOffPeak: i < line.countOff
+        };
+        mesh.traverse(child => {
+          if (child.isMesh) {
+            child.userData = { kind: 'vehicle', vehicle: vData };
+            pickables.push(child);
+          }
+        });
+        group.add(mesh);
+        vehicles.push(vData);
+      }
+    });
+
+    // -----------------------------
+    // Inspector de clic (Raycaster)
+    // -----------------------------
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const inspector = document.getElementById('inspector');
+    const inspTitle = document.getElementById('inspTitle');
+    const inspBody = document.getElementById('inspBody');
+
+    function showInspector(data) {
+      if (data.kind === 'vehicle') {
+        const v = data.vehicle;
+        const l = v.line;
+        const stIdx = Math.min(
+          l.stations.length - 1,
+          Math.max(0, Math.round(v.progress * (l.stations.length - 1)))
+        );
+        const nextSt = l.stations[Math.min(l.stations.length - 1, Math.max(0, stIdx + (v.dir > 0 ? 1 : -1)))];
+        inspTitle.innerHTML = `<span class="line-pill" style="background:${l.hex}">${l.id}</span> ${v.id}`;
+        inspBody.innerHTML = `
+          <div class="kv"><span>Línea</span><span>${l.name}</span></div>
+          <div class="kv"><span>Sentido</span><span>${v.dir > 0 ? 'Ida' : 'Regreso'}</span></div>
+          <div class="kv"><span>Próx. estación</span><span>${nextSt.name}</span></div>
+          <div class="kv"><span>Velocidad com.</span><span>${l.speedKmh} km/h</span></div>
+          <div class="kv"><span>Frecuencia pico</span><span>${l.peakHeadway}</span></div>
+          <div class="kv"><span>Recorrido total</span><span>${l.travelMin} min</span></div>
+          <div class="kv"><span>Flota</span><span>${l.fleet}</span></div>
+        `;
+      } else {
+        const { line: l, station: s } = data;
+        inspTitle.innerHTML = `<span class="line-pill" style="background:${l.hex}">${l.id}</span> ${s.name}`;
+        inspBody.innerHTML = `
+          <div class="kv"><span>Tipo</span><span>${s.hub ? 'Estación de transferencia' : 'Estación / parada'}</span></div>
+          <div class="kv"><span>Línea base</span><span>${l.name}</span></div>
+          <div class="kv"><span>Longitud línea</span><span>${l.lengthKm} km</span></div>
+          <div class="kv"><span>Servicios</span><span>${s.services || 'Acceso general'}</span></div>
+        `;
+      }
+      inspector.classList.add('visible');
+    }
+
+    document.getElementById('btnCloseInsp').addEventListener('click', () => {
+      inspector.classList.remove('visible');
+    });
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(pickables.filter(o => {
+        let cur = o;
+        while (cur) { if (!cur.visible) return false; cur = cur.parent; }
+        return true;
+      }), false);
+      if (hits.length > 0 && hits[0].object.userData.kind) {
+        showInspector(hits[0].object.userData);
+      }
+    });
+
+    // -----------------------------
+    // Controles UI y URL (#c=...)
+    // -----------------------------
+    const btnPlay = document.getElementById('btnPlay');
+    btnPlay.addEventListener('click', () => {
+      state.playing = !state.playing;
+      btnPlay.textContent = state.playing ? '⏸ Pausa' : '▶ Play';
+      btnPlay.classList.toggle('active', state.playing);
+    });
+
+    const speeds = [1, 2, 4, 8, 12];
+    const btnSpeed = document.getElementById('btnSpeed');
+    btnSpeed.addEventListener('click', () => {
+      const next = speeds[(speeds.indexOf(state.speed) + 1) % speeds.length];
+      state.speed = next;
+      btnSpeed.textContent = `${next}x`;
+    });
+
+    const btnMode = document.getElementById('btnMode');
+    btnMode.addEventListener('click', () => {
+      state.peak = !state.peak;
+      btnMode.textContent = state.peak ? 'Hora Pico' : 'Hora Valle';
+      btnMode.classList.toggle('active', state.peak);
+      vehicles.forEach(v => { v.mesh.visible = state.peak || v.visibleInOffPeak; });
+    });
+
+    const btnLabels = document.getElementById('btnLabels');
+    btnLabels.addEventListener('click', () => {
+      state.showLabels = !state.showLabels;
+      btnLabels.classList.toggle('active', state.showLabels);
+      labelContainer.style.display = state.showLabels ? 'block' : 'none';
+    });
+
+    document.querySelectorAll('.toggle-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.layer;
+        state.layers[key] = !state.layers[key];
+        layerGroups[key].visible = state.layers[key];
+        btn.classList.toggle('active', state.layers[key]);
+      });
+    });
+
+    const VIEWS = {
+      valley: { pos: [18, 72, 92], target: [0, 0, -2] },
+      sanAntonio: { pos: [16, 22, 26], target: [-2, 1.5, 0] },
+      acevedo: { pos: [14, 24, -10], target: [-2, 4, -36] },
+      oriente: { pos: [60, 22, 24], target: [38, 3, -2] },
+      sanJavier: { pos: [-60, 24, 18], target: [-42, 4, -10] }
+    };
+    document.querySelectorAll('[data-view]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const v = VIEWS[btn.dataset.view];
+        camera.position.set(...v.pos);
+        controls.target.set(...v.target);
+        controls.update();
+      });
+    });
+
+    function saveCameraHash() {
+      const p = camera.position, t = controls.target;
+      const hash = `#c=${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)},${t.x.toFixed(1)},${t.y.toFixed(1)},${t.z.toFixed(1)}`;
+      history.replaceState(null, '', hash);
+    }
+    function loadCameraHash() {
+      const m = location.hash.match(/^#c=([-\d.,]+)$/);
+      if (!m) return;
+      const vals = m[1].split(',').map(Number);
+      if (vals.length === 6 && vals.every(n => !Number.isNaN(n))) {
+        camera.position.set(vals[0], vals[1], vals[2]);
+        controls.target.set(vals[3], vals[4], vals[5]);
+        controls.update();
+      }
+    }
+    loadCameraHash();
+    controls.addEventListener('end', saveCameraHash);
+
+    document.getElementById('btnCopy').addEventListener('click', () => {
+      saveCameraHash();
+      navigator.clipboard?.writeText(location.href);
+      const btn = document.getElementById('btnCopy');
+      btn.textContent = '¡Copiado!';
+      setTimeout(() => { btn.textContent = 'Copiar vista'; }, 1200);
+    });
+
+    // -----------------------------
+    // Animación y proyección de etiquetas
+    // -----------------------------
+    const clock = new THREE.Clock();
+    const tmpPos = new THREE.Vector3();
+    const tmpNext = new THREE.Vector3();
+    const projVec = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.1);
+
+      if (state.playing) {
+        vehicles.forEach(v => {
+          const durationSec = v.line.travelMin * 60;
+          const step = (dt * state.speed * 18) / durationSec;
+          v.progress += v.dir * step;
+          if (v.progress >= 1) { v.progress = 1; v.dir = -1; }
+          if (v.progress <= 0) { v.progress = 0; v.dir = 1; }
+        });
+      }
+
+      vehicles.forEach(v => {
+        v.curve.getPointAt(v.progress, tmpPos);
+        const lookT = Math.min(1, Math.max(0, v.progress + v.dir * 0.01));
+        v.curve.getPointAt(lookT, tmpNext);
+        v.mesh.position.copy(tmpPos);
+        if (v.line.vehicleType !== 'cable') {
+          v.mesh.lookAt(tmpNext);
+        } else {
+          v.mesh.position.y -= 0.15;
+        }
+      });
+
+      controls.update();
+      renderer.render(scene, camera);
+
+      if (state.showLabels) {
+        const w = window.innerWidth, h = window.innerHeight;
+        labelItems.forEach(item => {
+          if (!state.layers[item.mode]) {
+            item.el.style.display = 'none';
+            return;
+          }
+          projVec.copy(item.pos).project(camera);
+          if (projVec.z > 1) {
+            item.el.style.display = 'none';
+            return;
+          }
+          const x = (projVec.x * 0.5 + 0.5) * w;
+          const y = (-projVec.y * 0.5 + 0.5) * h;
+          item.el.style.display = 'block';
+          item.el.style.left = `${x}px`;
+          item.el.style.top = `${y}px`;
+        });
+      }
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>
