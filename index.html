@@ -108,55 +108,18 @@
     }
   </style>
 </head>
-<body>
-  <div id="map"></div>
-
-  <div class="panel hud-left">
-    <div class="header">
-      <h1>SITVA 3D · Alimentadores</h1>
-      <span id="statusPill" class="pill">Cargando</span>
-    </div>
-    <p class="desc">
-      Rutas del archivo del repositorio o del servicio del Metro. Simulación esquemática (sin GPS en vivo).
-    </p>
-
-    <div class="section">Simulación y cámara</div>
-    <div class="controls-row">
-      <button id="btnPlay" class="active">⏸ Pausa</button>
-      <button id="btnSpeed">1x</button>
-      <button id="btnPeak" class="active">Hora Pico</button>
-      <button id="btn3D" class="active">3D</button>
-      <button id="btnCopy">Copiar vista</button>
-    </div>
-
-    <div class="section">Capas</div>
-    <div class="grid-2">
-      <button class="layer-btn active" data-layer="trunk"><span class="dot" style="background:#0066b3"></span>Troncales (A,B,T)</button>
-      <button class="layer-btn active" data-layer="cables"><span class="dot" style="background:#a3c617"></span>Cables (K,J,H,M,P)</button>
-      <button class="layer-btn active" data-layer="feeders"><span class="dot" style="background:#ff7b72"></span>Alimentadores</button>
-      <button class="layer-btn active" data-layer="buses"><span class="dot" style="background:#f2cc60"></span>Buses / Trenes</button>
-      <button class="layer-btn" data-layer="future" style="grid-column: span 2;"><span class="dot" style="background:#e67e22"></span>Línea E (en construcción)</button>
-    </div>
-
-    <div class="section">Filtrar alimentadores</div>
-    <div class="grid-2" style="margin-bottom:6px;">
-      <select id="cuencaFilter"><option value="ALL">Todas las cuencas</option></select>
-      <input id="searchInput" class="input" type="search" placeholder="Ruta, itinerario o código..." />
-    </div>
-
-    <div id="statsBox" class="stats">Cargando rutas…</div>
-    <div id="routeList" class="route-list"></div>
-  </div>
-
-  <div id="inspector" class="panel hud-right">
-    <div class="header" style="margin-bottom:8px;">
-      <h1 id="inspTitle">Detalle</h1>
-      <button id="btnCloseInsp" style="padding:3px 7px;">✕</button>
-    </div>
-    <div id="inspBody"></div>
-  </div>
-
-  <div class="panel hud-bottom">
+<body><div id="map"></div>
+<div class="panel hud-left">
+<div class="header"><h1>SITVA 3D</h1><span id="statusPill" class="pill">Cargando</span></div>
+<p class="desc">Hora simulada <strong id="clock"></strong>. Posiciones estimadas con horarios, sin GPS.</p>
+<div class="controls-row" style="margin:8px 0"><button id="btnPlay">⏸ Pausa</button><button id="btnSpeed">1x</button><button id="btnNow">Ahora</button><button id="btn3D">3D</button></div>
+<div class="grid-2"><button class="layer-btn active" data-layer="metro"><span class="dot" style="background:#0066b3"></span>Metro, tranvía, Metroplús</button><button class="layer-btn active" data-layer="cable"><span class="dot" style="background:#a3c617"></span>Cables</button><button class="layer-btn active" data-layer="ali"><span class="dot" style="background:#d2a8ff"></span>Alimentadoras</button><button class="layer-btn " data-layer="bus"><span class="dot" style="background:#8b949e"></span>Buses de ciudad</button><button class="layer-btn active" data-layer="dots"><span class="dot" style="background:#f2cc60"></span>Vehículos (estimados)</button></div>
+<div class="section">Buscar bus</div>
+<input id="searchInput" class="input" type="search" placeholder="Barrio, estación o número de ruta">
+<div class="controls-row" style="margin-top:6px"><button id="btnVoice">🎤 Hablar</button><button id="btnNear">📍 Cerca de mí</button></div>
+<div id="statsBox" class="stats">Cargando rutas…</div><div id="routeList" class="route-list"></div></div>
+<div id="inspector" class="panel hud-right"><div class="header"><h1 id="inspTitle"></h1><button id="btnCloseInsp">✕</button></div><div id="inspBody"></div></div>
+<div class="panel hud-bottom">
     <button data-fly="valle">Valle completo</button>
     <button data-fly="centro">San Antonio</button>
     <button data-fly="norte">Acevedo / Norte</button>
@@ -165,405 +128,116 @@
   </div>
 
   <script>
-    const TRUNK_FEATURES = [
-      { id: 'A', name: 'Línea A (Metro)', group: 'trunk', color: '#0066b3', width: 5, coords: [[-75.5446,6.3379],[-75.5536,6.3292],[-75.5579,6.3001],[-75.5681,6.2784],[-75.5698,6.2696],[-75.5663,6.2634],[-75.5695,6.2472],[-75.5762,6.2307],[-75.5819,6.2122],[-75.5861,6.1982],[-75.5965,6.1731],[-75.6063,6.1636],[-75.6161,6.1578],[-75.6263,6.1511]] },
-      { id: 'B', name: 'Línea B (Metro)', group: 'trunk', color: '#f58220', width: 4.5, coords: [[-75.5695,6.2472],[-75.5762,6.2470],[-75.5835,6.2528],[-75.5882,6.2564],[-75.5979,6.2590],[-75.6056,6.2579],[-75.6138,6.2569]] },
-      { id: 'T', name: 'Tranvía T-A', group: 'trunk', color: '#43b02a', width: 3.8, coords: [[-75.5695,6.2472],[-75.5646,6.2476],[-75.5586,6.2435],[-75.5527,6.2403],[-75.5469,6.2371],[-75.5405,6.2356]] },
-      { id: 'K', name: 'Metrocable K', group: 'cables', color: '#a3c617', width: 3, coords: [[-75.5579,6.3001],[-75.5515,6.2990],[-75.5465,6.2975],[-75.5407,6.2958]] },
-      { id: 'P', name: 'Metrocable P', group: 'cables', color: '#d61a21', width: 3, coords: [[-75.5579,6.3001],[-75.5645,6.3030],[-75.5715,6.3055],[-75.5790,6.3085]] },
-      { id: 'J', name: 'Metrocable J', group: 'cables', color: '#f4c400', width: 3, coords: [[-75.6138,6.2569],[-75.6185,6.2650],[-75.6228,6.2722],[-75.6285,6.2805]] },
-      { id: 'M', name: 'Metrocable M', group: 'cables', color: '#7b2c88', width: 3, coords: [[-75.5469,6.2371],[-75.5460,6.2455],[-75.5452,6.2540]] },
-      { id: 'H', name: 'Metrocable H', group: 'cables', color: '#d61c7c', width: 3, coords: [[-75.5405,6.2356],[-75.5345,6.2378],[-75.5285,6.2412]] },
-      { id: 'E', name: 'Línea E (En construcción)', group: 'future', color: '#e67e22', width: 3.5, coords: [[-75.5663,6.2634],[-75.5860,6.2560],[-75.6020,6.2340],[-75.5960,6.2120],[-75.5819,6.1982]] }
-    ];
-
-    const map = new maplibregl.Map({
-      container: 'map',
-      style: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
-      center: [-75.5735, 6.2442],
-      zoom: 12.2,
-      pitch: 52,
-      bearing: -15,
-      antialias: true
-    });
-    map.addControl(new maplibregl.NavigationControl(), 'bottom-right');
-
-    const state = {
-      playing: true,
-      speed: 1,
-      peak: true,
-      is3D: true,
-      selectedKey: null,
-      layers: { trunk: true, cables: true, feeders: true, buses: true, future: false }
-    };
-
-    let feederFeatures = [];
-    let agents = [];
-
-    function colorForCuenca(cuenca) {
-      const clean = String(cuenca ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-      if (clean === '3' || clean === 'C3') return '#ff7b72';
-      if (clean === '6' || clean === 'C6') return '#d2a8ff';
-      let hash = 0;
-      for (let i = 0; i < clean.length; i++) hash = clean.charCodeAt(i) + ((hash << 5) - hash);
-      return `hsl(${Math.abs(hash) % 360}, 82%, 65%)`;
-    }
-
-    function sentidoLabel(val) {
-      if (val === 1 || String(val) === '1') return 'Integración (estación)';
-      if (val === 2 || String(val) === '2') return 'Cabecera (barrio)';
-      return String(val ?? 'N/D');
-    }
-
-    const API = 'https://utility.arcgis.com/usrsvcs/servers/890bb205825b44019510b8d8954a7e81';
-
-    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-
-    async function getJSON(url) {
-      const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return res.json();
-    }
-
-    // Primero el archivo del repositorio; si no trae rutas, el servicio del Metro (por páginas).
-    async function loadFeeders() {
-      try {
-        const local = normalizeGeoJSON(await getJSON('./alimentadores.geojson'));
-        if (local.length) return { list: local, source: 'Archivo local' };
-      } catch (err) { console.warn('GeoJSON local:', err); }
-      const all = [];
-      for (let page = 0; page < 20; page++) {
-        const json = await getJSON(`${API}&resultOffset=${all.length}`);
-        const batch = json.features || [];
-        all.push(...batch);
-        if (!batch.length || !(json.exceededTransferLimit || json.properties?.exceededTransferLimit)) break;
-      }
-      const list = normalizeGeoJSON({ features: all });
-      if (!list.length) throw new Error('Sin rutas');
-      return { list, source: 'API del Metro' };
-    }
-
-    function extractLines(geometry) {
-      if (!geometry) return [];
-      if (geometry.type === 'LineString') return [geometry.coordinates];
-      if (geometry.type === 'MultiLineString') return geometry.coordinates;
-      return [];
-    }
-
-    function normalizeGeoJSON(raw) {
-      const list = Array.isArray(raw?.features) ? raw.features : [];
-      const out = [];
-      list.forEach((feat, idx) => {
-        const lines = extractLines(feat.geometry);
-        if (!lines.length) return;
-        // Nombres de campo sin distinguir mayúsculas
-        const p = Object.fromEntries(Object.entries(feat.properties || {}).map(([k, v]) => [k.toLowerCase(), v]));
-        const codigo = p.codigo_ruta ?? idx + 1;
-        const ruta = String(p.ruta ?? codigo).trim();
-        const linea = String(p.linea ?? ruta).trim();
-        const itinerario = String(p.itinerario ?? '').trim();
-        const cuenca = String(p.cuenca ?? 'General').trim();
-        const sentido = p.sentido ?? '';
-        const sistema = String(p.sistema ?? 'SITVA').trim();
-        const municipio = String(p.municipio ?? '').trim();
-        const longitud = String(p.longitud_shape ?? '').trim();
-        const color = colorForCuenca(cuenca);
-        const key = `${ruta}__${sentido}`;
-
-        lines.forEach((coords, partIdx) => {
-          if (!Array.isArray(coords) || coords.length < 2) return;
-          out.push({
-            type: 'Feature',
-            properties: {
-              codigo_ruta: codigo,
-              ruta,
-              linea,
-              Itinerario: itinerario,
-              sentido,
-              sistema,
-              cuenca,
-              municipio,
-              longitud_shape: longitud,
-              _key: key,
-              _color: color,
-              _part: partIdx
-            },
-            geometry: { type: 'LineString', coordinates: coords }
-          });
-        });
-      });
-      return out;
-    }
-
-    function rebuildAgents() {
-      agents = [];
-      TRUNK_FEATURES.forEach((t, idx) => {
-        const count = t.group === 'trunk' ? 3 : 2;
-        for (let i = 0; i < count; i++) {
-          agents.push({
-            group: t.group,
-            title: t.name,
-            color: t.color,
-            coords: t.coords,
-            t: (i / count + idx * 0.17) % 1,
-            dir: i % 2 === 0 ? 1 : -1,
-            // Fracción de recorrido por segundo (1x = lento y legible)
-            rate: t.group === 'trunk' ? 0.018 : 0.025,
-            peakOnly: i >= 2
-          });
-        }
-      });
-
-    }
-
-    let feederAgents = [];
-    function rebuildFeederAgents(list) {
-      feederAgents = list.map((f, idx) => ({
-        group: 'feeders',
-        color: f.properties._color,
-        coords: f.geometry.coordinates,
-        t: (idx * 0.19) % 1,
-        dir: idx % 2 === 0 ? 1 : -1,
-        rate: 0.012,
-        peakOnly: idx % 3 === 0
-      }));
-    }
-
-    // Avanza según la distancia recorrida, no según el número de vértices.
-    const lengths = new WeakMap();
-    function lerpLine(coords, t) {
-      let acc = lengths.get(coords);
-      if (!acc) {
-        acc = [0];
-        for (let i = 1; i < coords.length; i++) {
-          acc.push(acc[i - 1] + Math.hypot(coords[i][0] - coords[i - 1][0], coords[i][1] - coords[i - 1][1]));
-        }
-        lengths.set(coords, acc);
-      }
-      const d = Math.max(0, Math.min(1, t)) * acc[acc.length - 1];
-      let i = 1;
-      while (i < acc.length - 1 && acc[i] < d) i++;
-      const frac = (d - acc[i - 1]) / (acc[i] - acc[i - 1] || 1);
-      const a = coords[i - 1], b = coords[i];
-      return [a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac];
-    }
-
-    function renderFilterUI() {
-      const cuencas = [...new Set(feederFeatures.map(f => f.properties.cuenca))].sort();
-      const sel = document.getElementById('cuencaFilter');
-      const prev = sel.value;
-      sel.innerHTML = '<option value="ALL">Todas las cuencas</option>' + cuencas.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-      if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
-
-      const q = document.getElementById('searchInput').value.trim().toLowerCase();
-      const cFilter = sel.value;
-      const filtered = feederFeatures.filter(f => {
-        const p = f.properties;
-        const okC = cFilter === 'ALL' || p.cuenca === cFilter;
-        const okQ = !q || `${p.codigo_ruta} ${p.ruta} ${p.linea} ${p.Itinerario} ${p.municipio}`.toLowerCase().includes(q);
-        return okC && okQ;
-      });
-
-      document.getElementById('statsBox').innerHTML =
-        `<strong>${feederFeatures.length}</strong> tramos · <strong>${cuencas.length}</strong> cuencas · <strong>${filtered.length}</strong> visibles`;
-
-      const unique = new Map();
-      filtered.forEach(f => { if (!unique.has(f.properties._key)) unique.set(f.properties._key, f); });
-
-      const listEl = document.getElementById('routeList');
-      listEl.innerHTML = [...unique.values()].map(f => {
-        const p = f.properties;
-        const active = state.selectedKey === p._key ? 'selected' : '';
-        return `<button class="route-item ${active}" data-key="${esc(p._key)}">
-          <span><span class="route-code">${esc(p.ruta)}</span> · ${esc(p.Itinerario || p.linea)}</span>
-          <span style="color:#9ba3b0">C${esc(p.cuenca)}</span>
-        </button>`;
-      }).join('');
-
-      // El mapa y los buses muestran lo mismo que el filtro
-      const shown = state.selectedKey ? filtered.filter(f => f.properties._key === state.selectedKey) : filtered;
-      rebuildFeederAgents(shown);
-      if (map.getLayer('layer-feeders')) {
-        map.setFilter('layer-feeders', ['in', ['get', '_key'], ['literal', shown.map(f => f.properties._key)]]);
-      }
-    }
-
-    function openInspector(title, rows) {
-      document.getElementById('inspTitle').textContent = title;
-      document.getElementById('inspBody').innerHTML = rows
-        .map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><span>${esc(v)}</span></div>`)
-        .join('');
-      document.getElementById('inspector').classList.add('open');
-    }
-
-    map.on('load', async () => {
-      map.addSource('trunk', {
-        type: 'geojson',
-        data: {
-          type: 'FeatureCollection',
-          features: TRUNK_FEATURES.map(t => ({
-            type: 'Feature',
-            properties: { id: t.id, name: t.name, group: t.group, color: t.color, width: t.width },
-            geometry: { type: 'LineString', coordinates: t.coords }
-          }))
-        }
-      });
-
-      map.addLayer({ id: 'layer-trunk', type: 'line', source: 'trunk', filter: ['==', ['get', 'group'], 'trunk'], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'width'], 'line-opacity': 0.95 } });
-      map.addLayer({ id: 'layer-cables', type: 'line', source: 'trunk', filter: ['==', ['get', 'group'], 'cables'], paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [2, 1.5] } });
-      map.addLayer({ id: 'layer-future', type: 'line', source: 'trunk', filter: ['==', ['get', 'group'], 'future'], layout: { visibility: 'none' }, paint: { 'line-color': ['get', 'color'], 'line-width': 3.5, 'line-dasharray': [4, 2], 'line-opacity': 0.75 } });
-
-      map.addSource('feeders', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      map.addLayer({ id: 'layer-feeders', type: 'line', source: 'feeders', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', '_color'], 'line-width': 2.2, 'line-opacity': 0.84 } });
-
-      map.addSource('buses', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      map.addLayer({
-        id: 'layer-buses',
-        type: 'circle',
-        source: 'buses',
-        paint: { 'circle-radius': 5, 'circle-color': ['get', 'color'], 'circle-stroke-width': 1.5, 'circle-stroke-color': '#ffffff' }
-      });
-
-      map.on('click', 'layer-feeders', e => {
-        const p = e.features[0].properties;
-        openInspector(`${p.ruta} · ${p.linea}`, [
-          ['Código', p.codigo_ruta],
-          ['Itinerario', p.Itinerario || '—'],
-          ['Sentido', sentidoLabel(p.sentido)],
-          ['Cuenca', p.cuenca],
-          ['Sistema', p.sistema],
-          ['Municipio', p.municipio || '—'],
-          ['Longitud', p.longitud_shape || '—']
-        ]);
-      });
-
-      map.on('click', 'layer-trunk', e => {
-        const p = e.features[0].properties;
-        openInspector(p.name, [['Código', p.id], ['Modo', 'Troncal / Tranvía']]);
-      });
-
-      let loaded = false;
-      try {
-        const { list, source } = await loadFeeders();
-        feederFeatures = list;
-        map.getSource('feeders').setData({ type: 'FeatureCollection', features: list });
-        document.getElementById('statusPill').textContent = source;
-        loaded = true;
-      } catch (err) {
-        console.error(err);
-        document.getElementById('statusPill').textContent = 'Sin rutas';
-      }
-
-      rebuildAgents();
-      renderFilterUI();
-      if (!loaded) document.getElementById('statsBox').textContent = 'No se pudieron cargar las rutas. Agrega un GeoJSON con features o revisa la conexión con el servicio del Metro.';
-
-      let lastTime = performance.now();
-      function frame(now) {
-        const dt = Math.min((now - lastTime) / 1000, 0.1);
-        lastTime = now;
-
-        if (state.playing) {
-          [...agents, ...feederAgents].forEach(a => {
-            a.t += a.dir * a.rate * state.speed * dt;
-            if (a.t >= 1) { a.t = 1; a.dir = -1; }
-            if (a.t <= 0) { a.t = 0; a.dir = 1; }
-          });
-        }
-
-        const features = [];
-        if (state.layers.buses) {
-          [...agents, ...feederAgents].forEach(a => {
-            if (!state.layers[a.group]) return;
-            if (!state.peak && a.peakOnly) return;
-            features.push({
-              type: 'Feature',
-              properties: { color: a.color },
-              geometry: { type: 'Point', coordinates: lerpLine(a.coords, a.t) }
-            });
-          });
-        }
-        map.getSource('buses').setData({ type: 'FeatureCollection', features });
-        requestAnimationFrame(frame);
-      }
-      requestAnimationFrame(frame);
-    });
-
-    document.getElementById('cuencaFilter').addEventListener('change', () => { state.selectedKey = null; renderFilterUI(); });
-    document.getElementById('searchInput').addEventListener('input', renderFilterUI);
-    document.getElementById('routeList').addEventListener('click', e => {
-      const btn = e.target.closest('[data-key]');
-      if (!btn) return;
-      const key = btn.dataset.key;
-      state.selectedKey = state.selectedKey === key ? null : key;
-      renderFilterUI();
-      const match = feederFeatures.find(f => f.properties._key === state.selectedKey);
-      if (match) map.flyTo({ center: match.geometry.coordinates[0], zoom: 13.8, duration: 700 });
-    });
-
-    document.getElementById('btnPlay').addEventListener('click', e => {
-      state.playing = !state.playing;
-      e.target.textContent = state.playing ? '⏸ Pausa' : '▶ Play';
-      e.target.classList.toggle('active', state.playing);
-    });
-    const speeds = [0.25, 0.5, 1, 2];
-    document.getElementById('btnSpeed').addEventListener('click', e => {
-      state.speed = speeds[(speeds.indexOf(state.speed) + 1) % speeds.length];
-      e.target.textContent = `${state.speed}x`;
-    });
-    document.getElementById('btnPeak').addEventListener('click', e => {
-      state.peak = !state.peak;
-      e.target.textContent = state.peak ? 'Hora Pico' : 'Hora Valle';
-      e.target.classList.toggle('active', state.peak);
-    });
-    document.getElementById('btn3D').addEventListener('click', e => {
-      state.is3D = !state.is3D;
-      e.target.classList.toggle('active', state.is3D);
-      map.easeTo({ pitch: state.is3D ? 52 : 0, duration: 450 });
-    });
-
-    document.querySelectorAll('[data-layer]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const k = btn.dataset.layer;
-        state.layers[k] = !state.layers[k];
-        btn.classList.toggle('active', state.layers[k]);
-        const id = `layer-${k}`;
-        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', state.layers[k] ? 'visible' : 'none');
-      });
-    });
-
-    const VIEWS = {
-      valle: { center: [-75.5735, 6.2442], zoom: 12.2, pitch: 52, bearing: -15 },
-      centro: { center: [-75.5695, 6.2472], zoom: 14.3, pitch: 58, bearing: -20 },
-      norte: { center: [-75.5579, 6.3001], zoom: 13.7, pitch: 54, bearing: 8 },
-      occidente: { center: [-75.6138, 6.2569], zoom: 13.6, pitch: 52, bearing: -10 },
-      sur: { center: [-75.5965, 6.1731], zoom: 13.5, pitch: 50, bearing: -15 }
-    };
-    document.querySelectorAll('[data-fly]').forEach(btn => {
-      btn.addEventListener('click', () => map.flyTo({ ...VIEWS[btn.dataset.fly], duration: 850 }));
-    });
-
-    document.getElementById('btnCloseInsp').addEventListener('click', () => {
-      document.getElementById('inspector').classList.remove('open');
-    });
-
-    function saveHash() {
-      const c = map.getCenter();
-      const hash = `#c=${c.lng.toFixed(4)},${c.lat.toFixed(4)},${map.getZoom().toFixed(2)},${map.getPitch().toFixed(1)},${map.getBearing().toFixed(1)}`;
-      history.replaceState(null, '', hash);
-    }
-    const m = location.hash.match(/^#c=([-\d.,]+)$/);
-    if (m) {
-      const v = m[1].split(',').map(Number);
-      if (v.length === 5 && v.every(n => !Number.isNaN(n))) {
-        map.jumpTo({ center: [v[0], v[1]], zoom: v[2], pitch: v[3], bearing: v[4] });
-      }
-    }
-    map.on('moveend', saveHash);
-    document.getElementById('btnCopy').addEventListener('click', () => {
-      saveHash();
-      navigator.clipboard?.writeText(location.href);
-    });
-  </script>
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function bogota(){const d=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Bogota'}));return{day:d.getDay()===0?'D':d.getDay()===6?'S':'L',t:d.getHours()*3600+d.getMinutes()*60+d.getSeconds()}}
+const state={playing:true,speed:1,selected:null,near:null,clock:bogota().t,layers:{metro:true,cable:true,ali:true,bus:false,dots:true}};
+let routes=[],shown=[];
+const headway=(s,t=state.clock)=>{const w=(s.f[bogota().day]||[]).find(([a,b])=>(t>=a&&t<b)||(t+86400>=a&&t+86400<b));return w&&w[2]};
+const freqText=r=>{const h=r.s.map(s=>headway(s)).filter(Boolean);return h.length?`cada ${Math.round(Math.min(...h)/60)} min aprox.`:'sin servicio o sin dato a esta hora'};
+const map=new maplibregl.Map({container:'map',style:'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',center:[-75.5735,6.2442],zoom:12.2,pitch:52,bearing:-15});
+map.addControl(new maplibregl.NavigationControl(),'bottom-right');
+const fc=features=>({type:'FeatureCollection',features});
+const point=(c,p={})=>({type:'Feature',properties:p,geometry:{type:'Point',coordinates:c}});
+function meters(a,b){return Math.hypot((a[0]-b[0])*110600,(a[1]-b[1])*111300)}
+function isNear(r,q){return r.s.some(s=>s.p.some((a,i)=>{const b=s.p[i+1]||a,dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy,u=L?Math.max(0,Math.min(1,((q[0]-a[0])*dx+(q[1]-a[1])*dy)/L)):0;return meters(q,[a[0]+u*dx,a[1]+u*dy])<300}))}
+const STOP=new Set('que cual ruta rutas bus buses va a al la el hasta para de del como llego me sirve quiero ir pasa por busca buscar en un una'.split(' '));
+const isBus=r=>r.g==='ali'||r.g==='bus';
+function refresh(){
+  const words=norm($('searchInput').value).split(/[^a-z0-9]+/).filter(w=>w&&!STOP.has(w));
+  const active=words.length||state.near||state.selected;
+  shown=routes.filter(r=>{
+    if(!isBus(r)||!active)return state.layers[r.g];
+    if(state.selected)return r.id===state.selected;
+    const text=norm(`${r.n} ${r.l}`);
+    return words.every(w=>text.includes(w))&&(!state.near||isNear(r,state.near));
+  });
+  map.getSource('routes')?.setData(fc(shown.flatMap(r=>r.s.map(s=>({type:'Feature',properties:{id:r.id,c:r.c,w:isBus(r)?2.2:4.5},geometry:{type:'LineString',coordinates:s.p}})))));
+  const list=shown.filter(isBus);
+  $('statsBox').textContent=`${routes.length} líneas y rutas · ${list.length} de bus visibles`+(list.length>100?' (lista de 100: afina la búsqueda)':'')+(active&&!list.length?'. Sin coincidencias.':'');
+  $('routeList').innerHTML=list.slice(0,100).map(r=>`<button class="route-item ${r.id===state.selected?'selected':''}" data-id="${esc(r.id)}"><span><span class="route-code">${esc(r.n)}</span> · ${esc(r.l)}</span></button>`).join('');
+  return list;
+}
+function inspect(r){
+  const rows=[['Frecuencia',freqText(r)],['Recorrido',`${Math.round(r.s[0].d/60)} min aprox.`],['Fuente',r.g==='metro'||r.g==='cable'?'GTFS Metro 2022':r.id.startsWith('C6')?'Frecuencia genérica, no confirmada':'GTFS de terceros (ColombiaTransit)']];
+  $('inspTitle').textContent=`${r.n} · ${r.l}`;
+  $('inspBody').innerHTML=rows.map(([k,v])=>`<div class="kv"><span>${k}</span><span>${esc(v)}</span></div>`).join('');
+  $('inspector').classList.add('open');
+}
+function select(id){
+  state.selected=state.selected===id?null:id;refresh();
+  const r=routes.find(x=>x.id===state.selected);
+  if(!r){$('inspector').classList.remove('open');return}
+  inspect(r);
+  const b=new maplibregl.LngLatBounds();r.s.forEach(s=>s.p.forEach(c=>b.extend(c)));
+  map.fitBounds(b,{padding:60,pitch:40,maxZoom:15});
+}
+function along(s,x){
+  if(!s.acc){s.acc=[0];for(let i=1;i<s.p.length;i++)s.acc.push(s.acc[i-1]+meters(s.p[i-1],s.p[i]))}
+  const d=x*s.acc.at(-1);let i=1;while(i<s.acc.length-1&&s.acc[i]<d)i++;
+  const k=(d-s.acc[i-1])/(s.acc[i]-s.acc[i-1]||1),a=s.p[i-1],b=s.p[i];
+  return[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k];
+}
+function dots(){
+  const out=[];
+  if(state.layers.dots)for(const r of shown)for(const s of r.s){
+    const h=headway(s);if(!h||!s.d)continue;
+    for(let e=state.clock%h;e<s.d;e+=h)out.push(point(along(s,e/s.d),{c:r.c}));
+  }
+  map.getSource('dots').setData(fc(out));
+}
+map.on('load',async()=>{
+  for(const n of['routes','stations','dots','me'])map.addSource(n,{type:'geojson',data:fc([])});
+  map.addLayer({id:'routes',type:'line',source:'routes',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['get','c'],'line-width':['get','w'],'line-opacity':.85}});
+  map.addLayer({id:'stations',type:'circle',source:'stations',minzoom:12.5,paint:{'circle-radius':3,'circle-color':'#0d1117','circle-stroke-color':'#fff','circle-stroke-width':1.5}});
+  map.addLayer({id:'dots',type:'circle',source:'dots',paint:{'circle-radius':4,'circle-color':['get','c'],'circle-stroke-color':'#fff','circle-stroke-width':1}});
+  map.addLayer({id:'me',type:'circle',source:'me',paint:{'circle-radius':8,'circle-color':'#2f81f7','circle-stroke-color':'#fff','circle-stroke-width':3}});
+  map.on('click','routes',e=>{state.selected=null;select(e.features[0].properties.id)});
+  map.on('click','stations',e=>{$('inspTitle').textContent='Estación';$('inspBody').textContent=e.features[0].properties.n;$('inspector').classList.add('open')});
+  try{
+    const res=await fetch('./datos.json');if(!res.ok)throw new Error(res.status);
+    const data=await res.json();routes=data.routes;
+    map.getSource('stations').setData(fc(data.stations.map(([x,y,n])=>point([x,y],{n}))));
+    $('statusPill').textContent='Datos OK';refresh();
+  }catch(err){console.error(err);$('statusPill').textContent='Sin datos';$('statsBox').textContent='No se pudo leer datos.json. Súbelo junto a index.html.';return}
+  let last=performance.now(),drawn=0;
+  (function frame(now){
+    if(state.playing)state.clock=(state.clock+Math.max(0,now-last)/1000*state.speed)%86400;
+    last=now;
+    if(now-drawn>100){drawn=now;dots();$('clock').textContent=new Date(state.clock*1000).toISOString().slice(11,19)}
+    requestAnimationFrame(frame);
+  })(last);
+});
+$('searchInput').addEventListener('input',()=>{state.selected=null;refresh()});
+$('routeList').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)select(b.dataset.id)});
+$('btnPlay').onclick=e=>{state.playing=!state.playing;e.target.textContent=state.playing?'⏸ Pausa':'▶ Seguir'};
+$('btnSpeed').onclick=e=>{state.speed={1:10,10:60,60:1}[state.speed];e.target.textContent=state.speed+'x'};
+$('btnNow').onclick=()=>{state.clock=bogota().t};
+$('btn3D').onclick=()=>map.easeTo({pitch:map.getPitch()?0:52});
+$('btnCloseInsp').onclick=()=>$('inspector').classList.remove('open');
+document.querySelectorAll('[data-layer]').forEach(b=>b.onclick=()=>{const k=b.dataset.layer;state.layers[k]=!state.layers[k];b.classList.toggle('active',state.layers[k]);refresh()});
+document.querySelectorAll('[data-fly]').forEach(b=>b.onclick=()=>map.flyTo({center:{valle:[-75.5735,6.2442],centro:[-75.5695,6.2472],norte:[-75.5579,6.3001],occidente:[-75.6138,6.2569],sur:[-75.5965,6.1731]}[b.dataset.fly],zoom:b.dataset.fly==='valle'?12.2:14}));
+$('btnNear').onclick=e=>{
+  if(state.near){state.near=null;map.getSource('me').setData(fc([]));e.target.classList.remove('active');refresh();return}
+  navigator.geolocation.getCurrentPosition(p=>{
+    state.near=[p.coords.longitude,p.coords.latitude];state.selected=null;e.target.classList.add('active');
+    map.getSource('me').setData(fc([point(state.near)]));map.flyTo({center:state.near,zoom:14.5});refresh();
+  },()=>{$('statsBox').textContent='No pude obtener tu ubicación. Revisa el permiso del navegador.'});
+};
+const say=t=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='es-CO';speechSynthesis.speak(u)};
+$('btnVoice').onclick=()=>{
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){$('statsBox').textContent='Este navegador no reconoce voz. Prueba con Chrome.';return}
+  const rec=new SR();rec.lang='es-CO';
+  rec.onresult=e=>{
+    $('searchInput').value=e.results[0][0].transcript.replace(/[¿?.]/g,'');state.selected=null;
+    const list=refresh();
+    say(list.length?`Encontré ${list.length} rutas. `+list.slice(0,3).map(r=>`Ruta ${r.n}, ${r.l}, ${freqText(r)}`).join('. '):'No encontré rutas con ese nombre.');
+  };
+  rec.onerror=()=>{$('statsBox').textContent='No te escuché. Revisa el permiso del micrófono.'};
+  rec.start();
+};
+</script>
 </body>
 </html>
