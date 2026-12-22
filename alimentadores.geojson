@@ -1,0 +1,85 @@
+{
+    "fields": [
+        {
+            "name": "codigo_ruta",
+            "type": "number",
+            "format": "default",
+            "constraints": {
+                "required": true
+            },
+            "description": "Código identificador de cada ruta"
+        },
+        {
+            "name": "ruta",
+            "type": "string",
+            "format": "default",
+            "constraints": {
+                "required": true
+            },
+            "description": "Nombre de la ruta, campo conformado por el número de la cuenca y el número de la ruta"
+        },
+        {
+            "name": "linea",
+            "type": "string",
+            "format": "default",
+            "constraints": {
+                "required": true
+            },
+            "description": "Nombre descriptivo de la ruta, conformado por el campo 'ruta' , el nombre del origen y nombre del destino."
+        },
+        {
+            "name": "Itinerario",
+            "type": "string",
+            "format": "default",
+            "constraints": {
+                "required": true
+            },
+            "description": "Define un lugar de referencia hacia donde va el recorrido de la ruta"
+        },
+        {
+            "name": "sentido",
+            "type": "number",
+            "format": "default",
+            "constraints": {
+                "required": true
+            },
+            "description": "Indica si el trayecto va hacia una estación (Integración) o hacia un barrio (cabecera)"
+        },
+        {
+            "name": "sistema",
+            "type": "string",
+            "format": "default",
+            "constraints": {
+                "required": true
+            },
+            "description": "Indica el sistema de transporte"
+        },
+        {
+            "name": "cuenca",
+            "type": "string",
+            "format": "default",
+            "constraints": {
+                "required": true
+            },
+            "description": "Indica el número de la cuenca de transporte"
+        },
+        {
+            "name": "municipio",
+            "type": "string",
+            "format": "default",
+            "constraints": {
+                "required": true
+            },
+            "description": "Indica el código del municipio al que pertenece la ruta"
+        },
+        {
+            "name": "longitud_shape",
+            "type": "string",
+            "format": "default",
+            "constraints": {
+                "required": true
+            },
+            "description": "Campo de longitud asociado a la geometria."
+        }
+    ]
+}
